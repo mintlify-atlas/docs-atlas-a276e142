@@ -1,0 +1,257 @@
+---
+title: "Authenticate with the Yeti Jobs API"
+sidebarTitle: "Auth Flow"
+description: "Authenticate with Yeti Jobs by signing up, verifying your email with a 6-digit code, then logging in to receive a JWT stored in an HTTP-only cookie."
+---
+
+The Yeti Jobs API uses **JWT authentication via HTTP-only cookies**. The full flow is four steps: create an account, verify your email address with a 6-digit code, log in to receive the `token` cookie, then attach that cookie to every subsequent request. Password reset follows a parallel verify-by-code pattern and is rate-limited to protect against abuse.
+
+<Warning>
+  The `/api/v1/users/verify`, `/api/v1/users/verify/resend`, `/api/v1/users/forget-password`, and `/api/v1/users/forget-password/verify` endpoints are all rate-limited to **2 requests per minute**. Exceeding this returns `429 Too Many Requests` with the message `"You only can send resend request twice per minute"`. Plan retry logic accordingly.
+</Warning>
+
+## Authentication Flow
+
+<Steps>
+
+<Step title="Sign Up">
+
+Create a new account by sending your name, email, password, and role. The `role` field determines what the account can do on the platform:
+
+| Role | Description |
+|------|-------------|
+| `guest` | Job seeker — can browse jobs, apply, bookmark, and manage their profile. |
+| `recruiter` | Company employee — gains full recruiter capabilities after an admin assigns them to a company. |
+
+**Request**
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/signup \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fname": "Jane",
+    "lname": "Doe",
+    "email": "jane@example.com",
+    "password": "SecurePass123!",
+    "role": "guest"
+  }'
+```
+
+**Response `201 Created`**
+
+```json
+{
+  "message": "Signup successful, please verify your email"
+}
+```
+
+The server immediately dispatches a 6-digit verification code to the email address you provided. The account exists but is in an **unverified** state — you cannot perform authenticated actions until the email is confirmed.
+
+<Tip>
+  `fname` and `lname` are stored separately in the database. Both fields are required and are validated server-side with Zod before the record is created.
+</Tip>
+
+</Step>
+
+<Step title="Verify Your Email">
+
+After signup the server sends a 6-digit numeric code to your email. Submit that code to activate your account. This endpoint requires you to be **logged in as an unverified user** — the `isUnverifiedUser` middleware enforces this.
+
+**Request**
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/verify \
+  -H "Content-Type: application/json" \
+  --cookie 'token=YOUR_JWT' \
+  -d '{
+    "code": 123456
+  }'
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "message": "Email verified successfully"
+}
+```
+
+**Didn't receive the code?** Resend it with:
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/verify/resend \
+  -H "Content-Type: application/json" \
+  --cookie 'token=YOUR_JWT'
+```
+
+<Warning>
+  Both `/verify` and `/verify/resend` share the 2 requests-per-minute rate limit. Do not trigger retries in a tight loop.
+</Warning>
+
+</Step>
+
+<Step title="Log In">
+
+Exchange your email and password for a JWT stored in an HTTP-only cookie. The `alreadyLoggedIn` middleware will reject this call with `400` if you already have a valid session cookie — log out first if you need to switch accounts.
+
+**Request**
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/login \
+  -H "Content-Type: application/json" \
+  -c cookies.txt \
+  -d '{
+    "email": "jane@example.com",
+    "password": "SecurePass123!"
+  }'
+```
+
+**Response `200 OK`**
+
+The response body includes the authenticated user object. The server simultaneously sets the `token` HTTP-only cookie:
+
+```json
+{
+  "message": "Login successful",
+  "user": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "fname": "Jane",
+    "lname": "Doe",
+    "email": "jane@example.com",
+    "role": "guest",
+    "company_id": null,
+    "resume_url": null,
+    "profile_pic_url": null,
+    "skills": [],
+    "experience": 0
+  }
+}
+```
+
+The `-c cookies.txt` flag tells curl to save the `Set-Cookie` header to a file. Pass `-b cookies.txt` on future requests to replay the cookie automatically, or extract the token value and pass it with `--cookie 'token=VALUE'`.
+
+</Step>
+
+<Step title="Make Authenticated Requests">
+
+With the cookie in hand, every subsequent request to a protected route is automatically credentialed.
+
+**Browser / frontend** — the cookie is sent automatically because CORS credentials are enabled server-side (`credentials: true`).
+
+**curl / API clients** — attach the cookie explicitly on every call:
+
+```bash
+# Using a saved cookie jar (recommended for scripting)
+curl -s https://yeti-jobs.onrender.com/api/v1/users/login-status \
+  -b cookies.txt
+
+# Passing the token value directly
+curl -s https://yeti-jobs.onrender.com/api/v1/users/login-status \
+  --cookie 'token=YOUR_JWT'
+```
+
+**Response `200 OK`** (login-status check)
+
+```json
+{
+  "message": "User is logged in",
+  "loggedIn": true
+}
+```
+
+**Log out** to clear the cookie server-side:
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/logout \
+  -b cookies.txt
+```
+
+</Step>
+
+</Steps>
+
+## Password Reset Flow
+
+If a user forgets their password, a two-step verify-by-code flow resets it without requiring an existing session.
+
+<Steps>
+
+<Step title="Request a Reset Code">
+
+Submit the account's email address. If the address matches a registered user the server sends a 6-digit reset code by email.
+
+**Request**
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "jane@example.com"
+  }'
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "message": "Password reset code sent to your email"
+}
+```
+
+<Warning>
+  This endpoint is rate-limited to **2 requests per minute**. Repeated calls within the window return `429 Too Many Requests`. Wait at least 60 seconds before retrying.
+</Warning>
+
+</Step>
+
+<Step title="Verify the Code and Set a New Password">
+
+Submit the reset code alongside the new password. The endpoint validates the code's expiry and `verified_type` before committing the change.
+
+**Request**
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password/verify \
+  -H "Content-Type: application/json" \
+  -d '{
+    "code": 123456,
+    "password": "NewPass123!"
+  }'
+```
+
+**Response `200 OK`**
+
+```json
+{
+  "message": "Password reset successfully"
+}
+```
+
+After a successful reset, proceed to [Step 3 — Log In](#step-3-log-in) with the new password to obtain a fresh session cookie.
+
+</Step>
+
+</Steps>
+
+## Token Lifetime and Expiry
+
+The JWT lifetime is controlled by the `MAXAGE` environment variable on the server. When the token expires, protected routes return `401 Unauthorized` and the client must log in again to receive a new cookie.
+
+## Role-Based Access at a Glance
+
+| Role | Key permissions |
+|------|----------------|
+| `guest` | Browse & search jobs, apply, bookmark, manage own profile |
+| `recruiter` | Create / edit / delete jobs, view applicants, change applicant status, access company dashboard (requires admin to assign company first) |
+| `admin` | All recruiter actions + assign users to companies, delete companies, access admin dashboard |
+
+Routes enforce roles via dedicated middleware (`isAdmin`, `isJobSeeker`, `isOwnerMiddleware`). Attempting an action outside your role returns `403 Forbidden`.
+
+## Common Authentication Errors
+
+| Response | Cause |
+|----------|-------|
+| `401 Unauthorized` | No `token` cookie present, or the JWT has expired |
+| `403 Forbidden` | Cookie is valid but the user's role is not permitted for this route |
+| `400 Bad Request` | Calling `/login` or `/signup` while already authenticated (blocked by `alreadyLoggedIn` middleware) |
+| `429 Too Many Requests` | More than 2 verify / reset requests within 60 seconds |

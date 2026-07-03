@@ -1,0 +1,153 @@
+---
+title: "Notifications: Application and Job Event Alerts"
+sidebarTitle: "Notifications"
+description: "Yeti Jobs sends notifications for application status changes, new jobs, bookmarks, company follows, and resume analysis results. Manage them via the notifications API."
+---
+
+Yeti Jobs includes a notification system that records user-scoped events across the platform's major workflows. When something worth knowing happens — a company posts a new job, your application status changes, or your resume analysis completes — a notification row is written to the `notifications` table and becomes retrievable through the notifications API. Notifications are linked to the user who should receive them via the `users_id` foreign key, ensuring each user sees only their own alerts.
+
+<Note>
+  Notifications are stored in the PostgreSQL database and delivered via API polling. There is no WebSocket or server-sent event connection — the frontend must call `GET /api/v1/notifications/all` to refresh the notification list. Real-time push delivery via Socket.io is listed as a future improvement in the project roadmap.
+</Note>
+
+## Notification Types
+
+The `type` column is a PostgreSQL enum that enforces a fixed set of values. Every notification must be one of the following:
+
+| Type | Description |
+|------|-------------|
+| `new_jobs` | A company your account is associated with has posted a new job listing. |
+| `application_status` | The status of one of your applications has been updated by a recruiter. |
+| `job_alert` | A job matching your saved criteria has become available. |
+| `bookmark_reminder` | A reminder related to a job you have bookmarked. |
+| `company_follow` | A user has followed a company you manage (recruiter-facing). |
+| `application_recieved` | A recruiter's company has received a new application (note: intentional spelling in schema). |
+| `profile_view` | Another user has viewed your profile. |
+| `message_recieved` | A message has been received (note: intentional spelling in schema). |
+| `resume_analysed` | Your resume upload and ATS analysis has completed successfully. |
+| `announcement` | A platform-wide announcement from an admin. |
+
+## API Endpoints
+
+### Fetch All Notifications
+
+Retrieve all notifications for the authenticated user, ordered by `created_at DESC` (newest first). The query joins the `jobs` and `companies` tables so each notification also carries the job title and company name for display.
+
+```http
+GET /api/v1/notifications/all
+```
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/notifications/all \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+### Mark All as Read
+
+Set `read_at` to the current timestamp for every unread notification belonging to the authenticated user. Useful for a "mark all read" button in the UI.
+
+```http
+PATCH /api/v1/notifications/read-all
+```
+
+```bash
+curl -X PATCH https://yeti-jobs.onrender.com/api/v1/notifications/read-all \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+### Send a Notification
+
+Manually create a notification record for the authenticated user. The `type` field must be one of the enum values listed above. Both `job_id` and `company_id` must be valid UUIDs — the middleware validates UUID format before the controller runs.
+
+```http
+POST /api/v1/notifications/:id
+```
+
+<ParamField body="job_id" type="string (UUID)" required>
+  The UUID of the job this notification relates to.
+</ParamField>
+
+<ParamField body="company_id" type="string (UUID)" required>
+  The UUID of the company this notification relates to.
+</ParamField>
+
+<ParamField body="type" type="string" required>
+  The notification type. Must be one of the ten enum values listed in the table above.
+</ParamField>
+
+```bash
+curl -X POST https://yeti-jobs.onrender.com/api/v1/notifications/{notification_id} \
+  -H 'Content-Type: application/json' \
+  -H 'Cookie: token=<your_jwt_token>' \
+  -d '{
+    "job_id": "a3f2c1d4-89ab-4e56-b123-000000000001",
+    "company_id": "b7e1a2f3-0000-4cde-9876-000000000099",
+    "type": "application_status"
+  }'
+```
+
+### Mark a Single Notification as Read or Unread
+
+Toggle the read state of one notification. Use the `isRead` query parameter to control the direction: `true` sets `read_at` to the current timestamp, `false` clears `read_at` back to `null`.
+
+```http
+PATCH /api/v1/notifications/:id/read
+```
+
+```bash
+# Mark as read
+curl -X PATCH "https://yeti-jobs.onrender.com/api/v1/notifications/{notification_uid}/read?isRead=true" \
+  -H 'Cookie: token=<your_jwt_token>'
+
+# Mark as unread
+curl -X PATCH "https://yeti-jobs.onrender.com/api/v1/notifications/{notification_uid}/read?isRead=false" \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+The controller checks that the notification exists and belongs to the authenticated user before making any changes. If the notification is already in the requested state, the API responds with `200` and a message like `"Notification is already marked as read"` without performing an update.
+
+## Sample Notification Response Object
+
+A single item from the `GET /api/v1/notifications/all` response array:
+
+```json
+{
+  "uid": "f4e3d2c1-0000-0000-0000-000000000050",
+  "type": "application_status",
+  "created_at": "2025-07-11T08:15:00.000Z",
+  "read_at": null,
+  "job_id": "a3f2c1d4-89ab-4e56-b123-000000000001",
+  "company_id": "b7e1a2f3-0000-4cde-9876-000000000099",
+  "users_id": "c1d2e3f4-0000-0000-0000-000000000010",
+  "job_title": "Senior Backend Engineer",
+  "company_name": "Yeti Technologies"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `uid` | UUID | Unique identifier for the notification. |
+| `type` | enum | One of the ten notification type values. |
+| `created_at` | timestamp | When the notification was created. |
+| `read_at` | timestamp \| null | `null` if unread; set to the read timestamp after marking as read. |
+| `job_id` | UUID | The associated job (joined to produce `job_title`). |
+| `company_id` | UUID | The associated company (joined to produce `company_name`). |
+| `users_id` | UUID | Foreign key to the recipient user in the `users` table. |
+| `job_title` | string | Denormalized job title from the `jobs` table join. |
+| `company_name` | string | Denormalized company name from the `companies` table join. |
+
+## Database Schema
+
+```sql
+CREATE TABLE notifications (
+  uuid        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  users_id    UUID REFERENCES users(uid) ON DELETE CASCADE,
+  company_id  UUID REFERENCES companies(uid),
+  job_id      UUID REFERENCES jobs(uid),
+  type        notification_type_enum NOT NULL,
+  created_at  TIMESTAMP DEFAULT now(),
+  read_at     TIMESTAMP
+);
+```
+
+The `read_at` column doubles as both a boolean read flag and a timestamp: when `null` the notification is unread; when populated it records exactly when the user acknowledged it.

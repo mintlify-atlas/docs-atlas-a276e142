@@ -1,0 +1,207 @@
+---
+title: "Job Seeker Features: Search, Apply, and Track Jobs"
+sidebarTitle: "Job Seekers"
+description: "Job seekers on Yeti Jobs can search listings with full-text search, apply with cover letters, bookmark jobs, upload resumes, get ATS scores, and track applications."
+---
+
+Yeti Jobs gives job seekers a complete toolkit for navigating the hiring process. From discovering open roles with full-text search to tracking every application you've submitted, the platform is designed to keep you in control at every step. You can save jobs for later, follow companies you're interested in, upload your resume for instant AI-powered ATS feedback, and monitor the status of your active applications — all through a clean REST API backed by PostgreSQL.
+
+## Browsing and Searching Jobs
+
+Every visitor can fetch the full list of active job postings. The listing endpoint supports pagination and sorting so you can page through results efficiently.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | integer | `1` | Page number |
+| `limit` | integer | `10` | Results per page |
+| `sortby` | string | `created_at` | Sort column (`created_at`, `salary`, `total_job_views`) |
+| `job_type` | string | — | Filter by `Remote`, `Onsite`, or `Hybrid` |
+| `min_salary` | integer | — | Minimum salary filter |
+| `max_salary` | integer | — | Maximum salary filter |
+| `min_exp` | integer | — | Minimum years of experience |
+| `location` | string | — | Partial location match |
+| `skills` | string | — | Comma-separated skills to match |
+
+```http
+GET /api/v1/jobs
+```
+
+For keyword-based discovery, use the full-text search endpoint. It queries a PostgreSQL GIN-indexed `tsvector` column (`search_title`) for fast, relevance-ranked results. Authentication is required.
+
+```http
+GET /api/v1/jobs/search?title=backend+engineer
+```
+
+<Note>
+  The `title` query parameter (not `q`) is used for full-text job search. Searches are backed by a PostgreSQL `plainto_tsquery` call against the `search_title` tsvector column.
+</Note>
+
+## Applying to a Job
+
+<Steps>
+  <Step title="Find a job you want to apply for">
+    Browse the job listings or use full-text search to locate the role. Note the job's `uid` — you'll use it as the `:id` path parameter when applying.
+  </Step>
+  <Step title="Prepare your application payload">
+    Gather your cover letter, availability notice period (in days), expected salary, and a short statement explaining why you should be hired. All four fields are validated server-side before the application is saved.
+  </Step>
+  <Step title="Submit the application">
+    Send a `POST` request to the apply endpoint. A duplicate-check prevents you from applying to the same job twice.
+
+    ```bash
+    curl -X POST https://yeti-jobs.onrender.com/api/v1/applications/{job_id}/apply \
+      -H 'Content-Type: application/json' \
+      -H 'Cookie: token=<your_jwt_token>' \
+      -d '{
+        "cover_letter": "I am excited to apply for this role because...",
+        "notice_period": 30,
+        "expected_salary": 90000,
+        "why_hire": "I bring 4 years of full-stack experience with Node.js and React."
+      }'
+    ```
+  </Step>
+  <Step title="Track your application">
+    After applying, your submission appears in your application list. The status field begins as `applied` and can be updated by the recruiter to `shortlisted`, `hired`, or `rejected`.
+  </Step>
+</Steps>
+
+### Apply Endpoint Reference
+
+```http
+POST /api/v1/applications/:id/apply
+```
+
+<ParamField body="cover_letter" type="string" required>
+  Your cover letter text addressed to the hiring team.
+</ParamField>
+
+<ParamField body="notice_period" type="integer" required>
+  Number of days before you can start (your notice period at your current role).
+</ParamField>
+
+<ParamField body="expected_salary" type="integer" required>
+  Your expected annual salary in the local currency unit.
+</ParamField>
+
+<ParamField body="why_hire" type="string" required>
+  A concise statement explaining why you are the right candidate for this role.
+</ParamField>
+
+## Withdrawing an Application
+
+If you change your mind, you can withdraw a pending application at any time. This permanently removes the application record.
+
+```bash
+curl -X DELETE https://yeti-jobs.onrender.com/api/v1/applications/{job_id}/withdraw \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+```http
+DELETE /api/v1/applications/:id/withdraw
+```
+
+## Viewing Your Applications
+
+Retrieve a full list of every job you have applied for, including the current status, cover letter, and company details.
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/applications/applylist \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+```http
+GET /api/v1/applications/applylist
+```
+
+The response includes joined data from the `jobs` and `companies` tables: job title, company name, job type, your applied-at timestamp, cover letter, notice period, expected salary, why-hire statement, and the current application `status`.
+
+## Bookmarking Jobs
+
+Save interesting jobs to review later. Bookmarks are stored in the `saved_jobs` table and linked to both your user account and the relevant company.
+
+<CardGroup cols={3}>
+  <Card title="Bookmark a Job" icon="bookmark">
+    ```http
+    POST /api/v1/jobs/:id/bookmark_job
+    ```
+    Adds the job to your saved list.
+  </Card>
+  <Card title="Remove a Bookmark" icon="bookmark-slash">
+    ```http
+    DELETE /api/v1/jobs/:id/remove_from_bookmark
+    ```
+    Removes the job from your saved list.
+  </Card>
+  <Card title="View Saved Jobs" icon="list">
+    ```http
+    GET /api/v1/jobs/saved_jobs/list
+    ```
+    Returns all bookmarked jobs.
+  </Card>
+</CardGroup>
+
+```bash
+# Bookmark a job
+curl -X POST https://yeti-jobs.onrender.com/api/v1/jobs/{job_id}/bookmark_job \
+  -H 'Cookie: token=<your_jwt_token>'
+
+# View all bookmarks
+curl https://yeti-jobs.onrender.com/api/v1/jobs/saved_jobs/list \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+## Uploading a Resume
+
+Upload a PDF resume to your profile. The backend extracts text using `pdf-parse`, runs it through an AI model via the Groq API, and stores both the file URL and your ATS score. See the [ATS Scoring](/features/ats-scoring) page for the full analysis flow.
+
+```http
+POST /api/v1/users/resume
+```
+
+```bash
+curl -X POST https://yeti-jobs.onrender.com/api/v1/users/resume \
+  -H 'Cookie: token=<your_jwt_token>' \
+  -F 'resume=@/path/to/your-resume.pdf'
+```
+
+To retrieve your current resume URL and latest ATS score:
+
+```http
+GET /api/v1/users/resume
+```
+
+## Viewing Your Profile
+
+Fetch a user's full profile including their education, skills, experience, and resume URL. The response joins data from the `users` and `user_educations` tables.
+
+```http
+GET /api/v1/users/:id
+```
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/users/{user_uid} \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+Fields returned include: `uid`, `fname`, `lname`, `email`, `education`, `experience`, `skills`, `resume_url`, `profile_pic_url`, `phone_number`, `is_employee`, and `degree` (from `user_educations`).
+
+## Following Companies
+
+Follow companies to stay updated on their job postings and activity. A unique constraint ensures each user can only follow a company once.
+
+```http
+POST /api/v1/companies/:id/follow
+```
+
+```bash
+curl -X POST https://yeti-jobs.onrender.com/api/v1/companies/{company_uid}/follow \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+To see all companies you currently follow:
+
+```http
+GET /api/v1/users/following
+```
+
+This returns the full company record for each followed company, joined from `companies` via the `user_companies_follows` relationship table.

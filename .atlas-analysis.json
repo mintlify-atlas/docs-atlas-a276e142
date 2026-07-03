@@ -1,0 +1,153 @@
+{
+  "projectType": "saas",
+  "projectName": "Yeti Jobs",
+  "projectDescription": "A full-stack PERN job portal that connects job seekers and recruiters through advanced search, application tracking, role-based access control, and AI-powered ATS resume scoring.",
+  "theme": "luma",
+  "primaryColor": "#254dcc",
+  "lightColor": "#8ca4e4",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/job-seekers",
+              "features/recruiters",
+              "features/admin",
+              "features/ats-scoring",
+              "features/notifications"
+            ]
+          },
+          {
+            "group": "Configuration & Deployment",
+            "pages": [
+              "deployment/environment-variables",
+              "deployment/docker",
+              "deployment/vercel-render"
+            ]
+          },
+          {
+            "group": "Database",
+            "pages": [
+              "database/schema",
+              "database/migrations"
+            ]
+          },
+          {
+            "group": "Security",
+            "pages": [
+              "security/authentication",
+              "security/rbac",
+              "security/rate-limiting"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": [
+              "api-reference/overview",
+              "api-reference/authentication"
+            ]
+          },
+          {
+            "group": "Endpoints",
+            "pages": [
+              "api-reference/users",
+              "api-reference/jobs",
+              "api-reference/applications",
+              "api-reference/companies",
+              "api-reference/admin",
+              "api-reference/notifications"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with email verification and password reset",
+    "Role-based access control (guest, job seeker, recruiter/employee, admin)",
+    "Full-text job search using PostgreSQL GIN index on tsvector",
+    "Job application lifecycle management (applied, shortlisted, hired, rejected)",
+    "AI-powered ATS resume scoring via Groq/OpenAI API with PDF parsing",
+    "Company management with follower system and recruiter dashboard",
+    "Bookmark/saved jobs functionality for job seekers",
+    "Automated cron job to close expired job listings at midnight",
+    "File uploads (resumes, profile pictures, company logos) via Supabase Storage",
+    "Notifications system for application status updates and job alerts",
+    "Swagger UI at /api/v1/swagger for interactive API documentation",
+    "Docker support for containerized backend deployment",
+    "Rate limiting (200 req/min global, 2 req/min for password reset)"
+  ],
+  "publicApiSurface": [
+    "GET /api/v1/jobs — list all jobs with pagination",
+    "GET /api/v1/jobs/jobs — list jobs with filters",
+    "GET /api/v1/jobs/search — full-text job search (auth required)",
+    "GET /api/v1/jobs/:id — get single job",
+    "POST /api/v1/jobs/new — create job (recruiter only)",
+    "PUT /api/v1/jobs/:id/edit — update job (owner only)",
+    "DELETE /api/v1/jobs/:id/delete — delete job (owner only)",
+    "GET /api/v1/jobs/saved_jobs/list — get bookmarked jobs (job seeker)",
+    "POST /api/v1/jobs/:id/bookmark_job — bookmark a job",
+    "DELETE /api/v1/jobs/:id/remove_from_bookmark — remove bookmark",
+    "POST /api/v1/users/signup — register new user",
+    "POST /api/v1/users/login — login user",
+    "GET /api/v1/users/logout — logout user",
+    "GET /api/v1/users/login-status — check login status",
+    "POST /api/v1/users/verify — verify email code",
+    "POST /api/v1/users/verify/resend — resend verification code",
+    "POST /api/v1/users/forget-password — request password reset",
+    "POST /api/v1/users/forget-password/verify — verify password reset",
+    "GET /api/v1/users/:id — get user profile",
+    "PUT /api/v1/users/:id — update user profile",
+    "POST /api/v1/users/:id/skills — update user skills",
+    "POST /api/v1/users/resume — upload resume",
+    "GET /api/v1/users/resume — get resume info + ATS score",
+    "POST /api/v1/users/profile-picture — upload profile picture",
+    "POST /api/v1/users/add-education — add education entry",
+    "GET /api/v1/users/following — get followed companies",
+    "GET /api/v1/users/all — list all users (admin only)",
+    "GET /api/v1/applications/applylist — get all user applications",
+    "POST /api/v1/applications/:id/apply — apply to a job",
+    "DELETE /api/v1/applications/:id/withdraw — withdraw application",
+    "POST /api/v1/applications/:id/status — change application status (recruiter)",
+    "GET /api/v1/applications/:id/applist — list applicants for a job (recruiter)",
+    "GET /api/v1/companies/all — list all companies",
+    "POST /api/v1/companies/new — create company",
+    "GET /api/v1/companies/:id — get company details",
+    "PUT /api/v1/companies/:id — update company",
+    "DELETE /api/v1/companies/:id — delete company",
+    "GET /api/v1/companies/dashboard — recruiter dashboard stats",
+    "GET /api/v1/companies/followers — get company followers",
+    "POST /api/v1/companies/:id/follow — follow a company",
+    "DELETE /api/v1/companies/:id/follow — unfollow a company",
+    "GET /api/v1/companies/:id/employees — list company employees",
+    "GET /api/v1/companies/:id/jobs — list company jobs",
+    "GET /api/v1/companies/:id/applications — list company applications",
+    "GET /api/v1/admin/dashboard — admin dashboard stats",
+    "POST /api/v1/admin/assign-user — assign user to company",
+    "GET /api/v1/admin/search/users — search users",
+    "GET /api/v1/admin/search/company — search companies",
+    "GET /api/v1/notifications/all — get all notifications",
+    "PATCH /api/v1/notifications/read-all — mark all notifications read",
+    "POST /api/v1/notifications/:id — send notification",
+    "PATCH /api/v1/notifications/:id/read — mark notification read",
+    "GET /api/v1/health — health check",
+    "GET /api/v1/swagger — Swagger UI"
+  ]
+}

@@ -1,0 +1,152 @@
+---
+title: "AI-Powered ATS Resume Scoring in Yeti Jobs"
+sidebarTitle: "ATS Scoring"
+description: "Yeti Jobs analyzes uploaded resumes with a Groq-backed AI model, returning an ATS score (0–100) and actionable feedback points to improve resume quality."
+---
+
+When you upload a resume to Yeti Jobs, it doesn't just get stored — it gets read. The platform extracts the full text from your PDF using `pdf-parse`, sends it to a Groq-hosted AI model with a structured prompt, and returns a numeric ATS (Applicant Tracking System) compatibility score alongside a set of concrete improvement suggestions. The score and feedback are persisted in the `ats_scores` table and linked back to your user account so you can retrieve them at any time without re-uploading.
+
+## How the Scoring Pipeline Works
+
+<Steps>
+  <Step title="Upload your resume PDF">
+    Send a `multipart/form-data` POST request to the resume endpoint with your PDF attached under the `resume` field. The server validates the file is present before proceeding.
+
+    ```bash
+    curl -X POST https://yeti-jobs.onrender.com/api/v1/users/resume \
+      -H 'Cookie: token=<your_jwt_token>' \
+      -F 'resume=@/path/to/your-resume.pdf'
+    ```
+  </Step>
+  <Step title="Text extraction via pdf-parse">
+    The backend instantiates a `PDFParse` parser with the raw file buffer and calls `getText()`. This extracts all readable text from your PDF without requiring a file to be written to disk, keeping the operation fully in-memory.
+  </Step>
+  <Step title="AI analysis via Groq API">
+    The extracted text is passed to the `gemini` utility (`backend/src/utils/grok.js`), which calls the Groq API using the OpenAI-compatible SDK. The model used is `openai/gpt-oss-20b`. The prompt instructs the model to return **only** a raw JSON object — no markdown, no code fences, no explanatory prose — with exactly two keys: `ats_scores` and `feedback`.
+
+    The environment variable `GROK_API` must be set to a valid Groq API key for this step to succeed.
+  </Step>
+  <Step title="Parallel storage operations">
+    Using `Promise.all`, the backend simultaneously:
+    - Uploads the PDF to Supabase Storage (`resume` bucket) and gets the public URL.
+    - Inserts a new row into `ats_scores` with the `score` (integer) and `feedback` (JSONB array).
+    - Updates the user's `resume_url` column in the `users` table.
+
+    If any prior resume exists, the old Supabase object is deleted and the previous `ats_scores` row is removed before the new data is written. All writes are wrapped in a database transaction (`BEGIN` / `COMMIT` / `ROLLBACK`).
+  </Step>
+</Steps>
+
+## Upload Endpoint
+
+```http
+POST /api/v1/users/resume
+```
+
+The request must be `multipart/form-data`. The file field name must be `resume`.
+
+```bash
+curl -X POST https://yeti-jobs.onrender.com/api/v1/users/resume \
+  -H 'Cookie: token=<your_jwt_token>' \
+  -F 'resume=@/Users/alex/Documents/alex-resume-2025.pdf'
+```
+
+On success the API responds with `201 Created`:
+
+```json
+{
+  "message": "Resume Uploaded Successfully"
+}
+```
+
+## Retrieving Your Score
+
+Fetch your most recent resume URL and ATS analysis result. The query joins `ats_scores` with `users` and returns only the latest record ordered by `created_at DESC`.
+
+```http
+GET /api/v1/users/resume
+```
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/users/resume \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+### Response Format
+
+The API returns the raw JSON structure produced by the AI model, stored verbatim in the `ats_scores` table:
+
+```json
+{
+  "message": {
+    "user_id": "b7e1a2f3-0000-4cde-9876-000000000099",
+    "created_at": "2025-07-10T14:22:05.000Z",
+    "score": 72,
+    "feedback": [
+      "Add quantifiable achievements to work experience",
+      "Include relevant keywords matching the job description",
+      "Improve the skills section formatting"
+    ],
+    "resume_url": "https://<supabase-project>.supabase.co/storage/v1/object/public/resume/upload/<uuid>-resume.pdf"
+  }
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `score` | integer (0–100) | ATS compatibility score. Higher is better. |
+| `feedback` | string array | Ordered list of actionable improvement points. |
+| `resume_url` | string | Public URL to your uploaded PDF in Supabase Storage. |
+| `created_at` | timestamp | When this analysis was performed. |
+
+## Database Schema
+
+Scores are stored in the `ats_scores` table:
+
+```sql
+CREATE TABLE ats_scores (
+  uid         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID REFERENCES users(uid) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ DEFAULT now(),
+  score       INT4,
+  feedback    JSONB
+);
+```
+
+The `feedback` column is stored as `JSONB`, which allows efficient querying and indexing of individual feedback points if needed in the future.
+
+## AI Prompt Structure
+
+The Groq API is called with a strict zero-markdown instruction. The prompt sent to `openai/gpt-oss-20b` looks like this:
+
+```text
+Must Not Use Any Ai Words
+Analyze this resume and return ONLY a valid JSON object with no markdown,
+no backticks, no explanation.
+Strictly follow this format:
+{
+  "ats_scores": <number between 0-100>,
+  "feedback": [
+    "<feedback point 1>",
+    "<feedback point 2>",
+    "<feedback point 3>"
+  ]
+}
+Resume: <extracted text>
+```
+
+The response from the model is parsed directly with `JSON.parse()`. If the model deviates from the expected format the parse will throw and the upload transaction is rolled back.
+
+## Environment Variable
+
+<Warning>
+  The `GROK_API` environment variable must be set to a valid Groq API key. Without it, the OpenAI client initialization in `grok.js` will fail and all resume uploads will return a `500` error at the AI analysis step.
+</Warning>
+
+```bash
+# .env (backend)
+GROK_API=gsk_xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+```
+
+<Tip>
+  For the best results, tailor your resume to each job you apply for. Upload a version that includes keywords from the specific job description — the ATS model rewards relevance between your resume text and common job-posting language. A score above 75 is generally considered strong for automated screening systems.
+</Tip>

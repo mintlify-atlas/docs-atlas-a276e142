@@ -1,0 +1,642 @@
+---
+title: "Users API: Auth, Profile, Resume, and Skills Endpoints"
+sidebarTitle: "Users"
+description: "REST endpoints for user authentication, profile management, resume upload, ATS scoring, education, skills, and company following in Yeti Jobs."
+---
+
+The Users API handles the complete lifecycle of a Yeti Jobs account — from signing up and verifying your email to managing your profile, uploading a resume for ATS scoring, adding education records, tracking skills, and following companies. Authentication is cookie-based: a signed `token` JWT is set on login or signup and must be present for all protected routes. Roles available in the system are `guest` (job seeker), `recruiter`, and `admin`.
+
+---
+
+### POST /api/v1/users/signup
+
+Creates a new user account and sends a 6-digit verification code to the supplied email address. Sets a `token` cookie that marks the session as logged-in but **unverified**. The email domain is validated via DNS MX lookup before the record is inserted.
+
+<Note>
+  This route is blocked for already-authenticated users. If a valid `token` cookie is already present the request is rejected with `401`.
+</Note>
+
+<ParamField body="fname" type="string" required>
+  First name. Minimum 2 characters.
+</ParamField>
+
+<ParamField body="lname" type="string" required>
+  Last name. Minimum 2 characters.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Valid email address. The domain must have resolvable MX records.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Password matching the platform's complexity regex (uppercase, lowercase, digit, special character).
+</ParamField>
+
+<ParamField body="role" type="string">
+  Optional. `guest` (default) or `recruiter`.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/signup \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fname": "Jane",
+    "lname": "Doe",
+    "email": "jane.doe@example.com",
+    "password": "Secret@123"
+  }'
+```
+
+```json
+{
+  "message": "Succssfully Signed Up, Verification Code have been sent to your mail"
+}
+```
+
+---
+
+### POST /api/v1/users/login
+
+Authenticates an existing user and sets a signed `token` cookie. If the account email is not yet verified, the cookie is issued with `verify: false` and the response status is `200`; subsequent requests to protected routes will be blocked until the email is confirmed.
+
+<Note>
+  Blocked for already-authenticated users.
+</Note>
+
+<ParamField body="email" type="string" required>
+  Registered email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Account password.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/login \
+  -c cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "jane.doe@example.com",
+    "password": "Secret@123"
+  }'
+```
+
+```json
+{
+  "message": "Succssfully Logged In"
+}
+```
+
+---
+
+### GET /api/v1/users/logout
+
+Clears the `token` cookie and ends the session. No request body is needed.
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/logout \
+  --cookie 'token=JWT_TOKEN'
+```
+
+```json
+{
+  "message": "Logged Out Succssfully"
+}
+```
+
+---
+
+### GET /api/v1/users/login-status
+
+Returns the current authentication and verification state of the caller. Use this to hydrate your frontend on page load without an additional profile fetch.
+
+**Response fields**
+
+<ResponseField name="message.login" type="boolean">
+  `true` if a valid JWT cookie is present.
+</ResponseField>
+
+<ResponseField name="message.verify" type="boolean">
+  `true` if the user's email has been verified.
+</ResponseField>
+
+<ResponseField name="message.uid" type="string">
+  User UUID (present when `login` is `true`).
+</ResponseField>
+
+<ResponseField name="message.role" type="string">
+  `guest`, `recruiter`, or `admin`.
+</ResponseField>
+
+<ResponseField name="message.company_id" type="string | null">
+  UUID of the company the user belongs to, or `null`.
+</ResponseField>
+
+<ResponseField name="url" type="string | null">
+  Public URL of the user's profile picture.
+</ResponseField>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/login-status \
+  --cookie 'token=JWT_TOKEN'
+```
+
+```json
+{
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "role": "guest",
+    "company_id": null,
+    "verify": true,
+    "login": true
+  },
+  "url": "https://cdn.example.com/profiles/jane.jpg"
+}
+```
+
+---
+
+### POST /api/v1/users/verify
+
+Verifies an account's email address using the 6-digit code that was emailed at signup. Requires the unverified-user cookie (`verify: false`).
+
+<Note>
+  Rate limited to **2 requests per minute**. Requires the unverified session cookie.
+</Note>
+
+<ParamField body="code" type="integer" required>
+  The 6-digit numeric verification code sent to the registered email.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/verify \
+  --cookie 'token=UNVERIFIED_JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{ "code": 482910 }'
+```
+
+```json
+{
+  "message": "Email Verified Successfully"
+}
+```
+
+---
+
+### POST /api/v1/users/verify/resend
+
+Resends the email verification code to the address on file. Requires the unverified-user cookie.
+
+<Note>
+  Rate limited to **2 requests per minute**. Requires the unverified session cookie.
+</Note>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/verify/resend \
+  --cookie 'token=UNVERIFIED_JWT_TOKEN'
+```
+
+```json
+{
+  "message": "Verification Code Resent Successfully"
+}
+```
+
+---
+
+### POST /api/v1/users/forget-password
+
+Initiates the password-reset flow by emailing a 6-digit code to the supplied address. No authentication cookie is required.
+
+<Note>
+  Rate limited to **2 requests per minute**.
+</Note>
+
+<ParamField body="email" type="string" required>
+  The email address associated with the account.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password \
+  -H "Content-Type: application/json" \
+  -d '{ "email": "jane.doe@example.com" }'
+```
+
+```json
+{
+  "message": "Reset Code Sent to your Email"
+}
+```
+
+---
+
+### POST /api/v1/users/forget-password/verify
+
+Completes the password-reset flow by submitting the code and the new password.
+
+<Note>
+  Rate limited to **2 requests per minute**.
+</Note>
+
+<ParamField body="code" type="integer" required>
+  The 6-digit reset code received by email.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The new password. Must satisfy the platform password regex.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password/verify \
+  -H "Content-Type: application/json" \
+  -d '{
+    "code": 738291,
+    "password": "NewSecret@456"
+  }'
+```
+
+```json
+{
+  "message": "Password Reset Successfully"
+}
+```
+
+---
+
+### GET /api/v1/users/:id
+
+Returns the full profile of the user identified by `:id`, including education, skills, resume URL, and employment status.
+
+<Note>
+  Requires authentication (`token` cookie) and ownership — the authenticated user's `uid` must match `:id`.
+</Note>
+
+<ParamField path="id" type="string" required>
+  The UUID of the user.
+</ParamField>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --cookie 'token=JWT_TOKEN'
+```
+
+```json
+{
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "fname": "Jane",
+    "lname": "Doe",
+    "email": "jane.doe@example.com",
+    "phone_number": "+14155552671",
+    "education": "Undergraduation",
+    "experience": "3",
+    "resume_url": "https://cdn.example.com/resumes/jane-doe.pdf",
+    "profile_pic_url": "https://cdn.example.com/profiles/jane.jpg",
+    "skills": ["JavaScript", "React", "Node.js"],
+    "company_id": null,
+    "is_employee": false,
+    "job_uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "degree": "B.Sc. Computer Science"
+  }
+}
+```
+
+---
+
+### PUT /api/v1/users/:id
+
+Replaces the user's profile with the supplied values. All updatable fields must be provided.
+
+<Note>
+  Requires authentication and ownership.
+</Note>
+
+<ParamField path="id" type="string" required>
+  UUID of the user to update.
+</ParamField>
+
+<ParamField body="fname" type="string" required>
+  First name (minimum 2 characters).
+</ParamField>
+
+<ParamField body="lname" type="string" required>
+  Last name (minimum 2 characters).
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address.
+</ParamField>
+
+<ParamField body="education" type="string" required>
+  One of: `Basic`, `Matrix`, `High School`, `Undergraduation`, `Postgraduation`.
+</ParamField>
+
+<ParamField body="experience" type="string">
+  Years of experience as a string (0–35).
+</ParamField>
+
+<ParamField body="number" type="string">
+  Phone number in international format, 10–15 digits.
+</ParamField>
+
+```bash
+curl -s -X PUT https://yeti-jobs.onrender.com/api/v1/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --cookie 'token=JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fname": "Jane",
+    "lname": "Smith",
+    "email": "jane.smith@example.com",
+    "education": "Postgraduation",
+    "experience": "5",
+    "number": "+14155552671"
+  }'
+```
+
+```json
+{
+  "message": "Data Updated Succssfully"
+}
+```
+
+---
+
+### PATCH /api/v1/users/:id
+
+Partially updates the user profile. Only the fields included in the request body are changed.
+
+<Note>
+  Requires authentication and ownership.
+</Note>
+
+<ParamField path="id" type="string" required>
+  UUID of the user to update.
+</ParamField>
+
+<ParamField body="fname" type="string">
+  First name.
+</ParamField>
+
+<ParamField body="lname" type="string">
+  Last name.
+</ParamField>
+
+<ParamField body="experience" type="string">
+  Years of experience (0–35).
+</ParamField>
+
+<ParamField body="phone_number" type="string">
+  Phone number in international format.
+</ParamField>
+
+```bash
+curl -s -X PATCH https://yeti-jobs.onrender.com/api/v1/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890 \
+  --cookie 'token=JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{ "experience": "6" }'
+```
+
+```json
+{
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "fname": "Jane",
+    "lname": "Smith",
+    "experience": "6"
+  }
+}
+```
+
+---
+
+### POST /api/v1/users/:id/skills
+
+Appends a single skill to the user's skills array. Returns an error if the skill already exists.
+
+<Note>
+  Requires authentication and ownership.
+</Note>
+
+<ParamField path="id" type="string" required>
+  UUID of the user.
+</ParamField>
+
+<ParamField body="skills" type="string" required>
+  A single skill string to add, e.g. `"JavaScript"`. To add multiple skills call this endpoint once per skill.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/a1b2c3d4-e5f6-7890-abcd-ef1234567890/skills \
+  --cookie 'token=JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{ "skills": "TypeScript" }'
+```
+
+```json
+{
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "skills": ["JavaScript", "React", "Node.js", "TypeScript"]
+  }
+}
+```
+
+---
+
+### POST /api/v1/users/resume
+
+Uploads a PDF resume. The file is stored in Supabase Storage, its URL is saved against the user record, and ATS analysis is triggered asynchronously.
+
+<Note>
+  Requires authentication (`token` cookie). Send as `multipart/form-data`.
+</Note>
+
+<ParamField body="resume" type="file" required>
+  PDF file. Form field name must be `resume`.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/resume \
+  --cookie 'token=JWT_TOKEN' \
+  -F "resume=@/path/to/resume.pdf"
+```
+
+```json
+{
+  "message": "Resume Uploaded Successfully"
+}
+```
+
+---
+
+### GET /api/v1/users/resume
+
+Returns the most recent ATS score, feedback, and the public resume URL for the authenticated user.
+
+<Note>
+  Requires authentication.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/resume \
+  --cookie 'token=JWT_TOKEN'
+```
+
+```json
+{
+  "message": {
+    "user_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "resume_url": "https://cdn.example.com/resumes/jane-doe.pdf",
+    "score": 82,
+    "feedback": "Strong skills section. Add quantified achievements to work experience.",
+    "created_at": "2024-11-15T10:23:00.000Z"
+  }
+}
+```
+
+---
+
+### POST /api/v1/users/profile-picture
+
+Uploads a profile picture. The image is stored in Supabase Storage and the `profile_pic_url` column is updated.
+
+<Note>
+  Requires authentication and ownership. Send as `multipart/form-data`.
+</Note>
+
+<ParamField body="profile" type="file" required>
+  Image file (JPEG, PNG, WebP). Form field name must be `profile`.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/profile-picture \
+  --cookie 'token=JWT_TOKEN' \
+  -F "profile=@/path/to/avatar.jpg"
+```
+
+```json
+{
+  "message": "Profile Picture Uploaded Successfully"
+}
+```
+
+---
+
+### POST /api/v1/users/add-education
+
+Adds or replaces the user's education record. Each call runs inside a transaction: the old record for the user is deleted and the new one is inserted atomically.
+
+<Note>
+  Requires authentication and ownership.
+</Note>
+
+<ParamField body="university_name" type="string" required>
+  Name of the university or institution (minimum 8 characters).
+</ParamField>
+
+<ParamField body="degree" type="string" required>
+  Degree title (minimum 5 characters).
+</ParamField>
+
+<ParamField body="start_date" type="integer" required>
+  Start year (1940–2026).
+</ParamField>
+
+<ParamField body="end_date" type="integer" required>
+  End year (1944–2031). Must be greater than `start_date` and within 6 years of it.
+</ParamField>
+
+<ParamField body="grade" type="number" required>
+  Numeric grade or percentage (0–100).
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/add-education \
+  --cookie 'token=JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{
+    "university_name": "University of California, Berkeley",
+    "degree": "B.Sc. Computer Science",
+    "start_date": 2019,
+    "end_date": 2023,
+    "grade": 88
+  }'
+```
+
+```json
+{
+  "message": {
+    "uid": "edu-uuid-1234",
+    "user_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "university_name": "University of California, Berkeley",
+    "degree": "B.Sc. Computer Science",
+    "start_date": 2019,
+    "end_date": 2023,
+    "grade": 88
+  }
+}
+```
+
+---
+
+### GET /api/v1/users/following
+
+Returns the list of companies the authenticated job-seeker is currently following.
+
+<Note>
+  Requires authentication and the `guest` (job seeker) role.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/following \
+  --cookie 'token=JWT_TOKEN'
+```
+
+```json
+{
+  "message": [
+    {
+      "uid": "c1d2e3f4-0000-1111-2222-aabbccddeeff",
+      "name": "Acme Corp",
+      "logo_url": "https://cdn.example.com/logos/acme.png",
+      "website": "https://acme.example.com",
+      "location": "San Francisco, CA",
+      "founded_year": 2010
+    }
+  ]
+}
+```
+
+---
+
+### GET /api/v1/users/all
+
+Returns every user record in the system. Reserved for platform administrators.
+
+<Note>
+  Requires authentication and the `admin` role.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/users/all \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+```json
+{
+  "message": [
+    {
+      "userId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "firstName": "Jane",
+      "lastName": "Doe",
+      "email": "jane.doe@example.com",
+      "role": "guest",
+      "education": "Undergraduation",
+      "resume_url": "https://cdn.example.com/resumes/jane-doe.pdf",
+      "profile_pic_url": "https://cdn.example.com/profiles/jane.jpg",
+      "skills": ["JavaScript", "React"],
+      "experience": "3"
+    }
+  ]
+}
+```

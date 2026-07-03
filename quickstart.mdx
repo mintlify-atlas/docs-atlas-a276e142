@@ -1,47 +1,210 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Yeti Jobs in Under 10 Minutes"
+sidebarTitle: "Quickstart"
+description: "Set up and run Yeti Jobs locally with backend, frontend, and PostgreSQL database. Covers environment setup, migration, and server startup in under 10 minutes."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
+This guide walks you through cloning, configuring, and running Yeti Jobs on your local machine. By the end you will have a live PostgreSQL database, a running Express API, and the React dev server all communicating with each other. The entire process takes under 10 minutes on a standard development machine.
 
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
-
-## Prerequisites
-
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
+<Note>
+  A fully deployed live demo is available at [yeti-jobs.vercel.app](https://yeti-jobs.vercel.app) — no local setup required if you just want to explore the platform.
+</Note>
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+
+  <Step title="Install Prerequisites">
+    Before cloning the repository, make sure the following tools and accounts are available in your environment.
+
+    **Required software:**
+    - **Node.js** (LTS recommended) — runs the Express server and Vite dev server
+    - **PostgreSQL 15+** — local database instance for development, or a remote Supabase database
+
+    **Required accounts and API keys:**
+    - **Supabase account** — provides the PostgreSQL connection string (`URL_SUPABASE_CONNECT`) and anonymous key (`ANON_KEY_SUPABASE`) for file storage. Create a project at [supabase.com](https://supabase.com).
+    - **Nodemailer credentials** — an email address and app password for sending verification and password-reset emails. Gmail works well: enable "App Passwords" under your Google account security settings and use `smtp.gmail.com` as the host.
+    - **Groq API key** (`GROK_API`) — used for AI-powered ATS résumé scoring. Obtain one from [console.groq.com](https://console.groq.com).
+
+    <Tip>
+      If you only need to run the core job portal without ATS scoring, you can leave `GROK_API` blank for now and add it later. The API will start without it; only the ATS scoring endpoint will be unavailable.
+    </Tip>
+  </Step>
+
+  <Step title="Clone the Repository">
+    Clone the monorepo and navigate into it. The `backend/` and `frontend/` directories are independent Node.js projects.
 
     ```bash
-    npm install your-package
+    git clone https://github.com/tech-dipesh/yeti-Jobs.git
+    cd yeti-Jobs
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+
+  <Step title="Configure and Start the Backend">
+    The backend is an Express 5 application that connects to PostgreSQL, Supabase, Nodemailer, and Groq. All configuration is supplied through environment variables.
+
+    **3a — Copy the example env file and fill in your values:**
 
     ```bash
-    your-cli init
+    cd backend
+    cp .env.example .env
     ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+    Open `.env` in your editor and set every variable:
 
     ```bash
-    your-cli start
+    # PostgreSQL connection password
+    DATABASE_PASSWORD=your_postgres_password
+
+    # Supabase — Settings → Database → Connection string (pooler)
+    URL_SUPABASE_CONNECT=https://your-project-id.supabase.co
+    ANON_KEY_SUPABASE=your_supabase_anon_key
+
+    # Nodemailer — SMTP credentials for sending email
+    NODEMAILER_MY_EMAIL=you@example.com
+    NODEMAILER_MY_PASSWORD=your_app_password
+    NODEMAILER_MY_HOST=smtp.gmail.com
+
+    # JWT signing secret — any long random string
+    JSON_SECRET_KEY=super_secret_jwt_key_change_me
+
+    # The URL of the React dev server (used for CORS)
+    CLIENT_BASE_URL=http://localhost:5173
+
+    # Port the Express server listens on
+    PORT=3000
+
+    # JWT cookie max-age in seconds (e.g. 86400 = 1 day)
+    MAXAGE=86400
+
+    # Groq API key for ATS résumé scoring
+    GROK_API=your_groq_api_key
+    ```
+
+    <Warning>
+      `CLIENT_BASE_URL` must exactly match the origin your React app runs on. If Express receives a request from a different origin it will be rejected by the CORS policy. For local development the default is `http://localhost:5173`.
+    </Warning>
+
+    **3b — Install dependencies:**
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      ```
+      ```bash pnpm
+      pnpm install
+      ```
+    </CodeGroup>
+
+    **3c — Run database migrations:**
+
+    The migration script creates all tables, enums, indexes, and triggers in your PostgreSQL database.
+
+    ```bash
+    node db/migrate.js
+    ```
+
+    **3d — Start the development server:**
+
+    <CodeGroup>
+      ```bash npm
+      npm run dev
+      ```
+      ```bash pnpm
+      pnpm dev
+      ```
+    </CodeGroup>
+
+    The server starts on `http://localhost:PORT` (default `http://localhost:3000`). You should see:
+
+    ```
+    App is listening on the Server: http://localhost:3000
     ```
   </Step>
+
+  <Step title="Configure and Start the Frontend">
+    The React frontend is built with Vite. It needs only one environment variable — the backend URL — to function.
+
+    **4a — Copy the example env file and set the backend URL:**
+
+    ```bash
+    cd ../frontend
+    cp .env.example .env
+    ```
+
+    Open `.env` and set:
+
+    ```bash
+    # Full URL of your running Express server
+    VITE_SERVER_URL=http://localhost:3000
+    ```
+
+    **4b — Install dependencies:**
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      ```
+      ```bash pnpm
+      pnpm install
+      ```
+    </CodeGroup>
+
+    **4c — Start the Vite dev server:**
+
+    <CodeGroup>
+      ```bash npm
+      npm run dev
+      ```
+      ```bash pnpm
+      pnpm dev
+      ```
+    </CodeGroup>
+
+    Vite will start on `http://localhost:5173`. Open that URL in your browser to load the Yeti Jobs UI.
+  </Step>
+
+  <Step title="Verify the Stack is Running">
+    With both servers running, confirm the backend health endpoint responds correctly:
+
+    ```bash
+    curl http://localhost:3000/api/v1/health
+    ```
+
+    Expected response:
+
+    ```json
+    {"message":"Ok"}
+    ```
+
+    You can also open the interactive Swagger UI to explore all available API endpoints:
+
+    ```
+    http://localhost:3000/api/v1/swagger
+    ```
+
+    <Tip>
+      If the health check returns a connection error, verify that your `DATABASE_PASSWORD` and Supabase credentials in `backend/.env` are correct, and that your PostgreSQL instance is reachable. For Supabase-hosted databases, make sure the connection pooler URL is used, not the direct connection string.
+    </Tip>
+  </Step>
+
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Docker Compose (Alternative)
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+If you prefer a fully containerised setup, the repository includes a `compose.yml` that orchestrates PostgreSQL, the Express backend, and the React frontend in a single network.
+
+```bash
+# From the repo root — build and start all three services
+docker compose up --build
+```
+
+The Compose file maps the same environment variables from a root-level `.env` file into each service. Create that file with all the variables listed in Step 3 plus `VITE_SERVER_URL` before running the command.
+
+| Service | Container | Port |
+|---------|-----------|------|
+| PostgreSQL | `yeti-postgres` | 5432 |
+| Express API | `yeti-backend` | 3000 |
+| React (Vite) | `yeti-frontend` | 5173 |
+
+<Note>
+  The Docker setup currently containerises the Node.js backend and the React frontend. A local PostgreSQL container is included in `compose.yml` for convenience, but production deployments use Supabase-hosted PostgreSQL.
+</Note>

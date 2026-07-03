@@ -1,0 +1,197 @@
+---
+title: "Admin API: Dashboard, User Assignment, and Search Endpoints"
+sidebarTitle: "Admin"
+description: "Admin-only REST endpoints for platform dashboard stats, assigning users to companies, and searching users and companies in Yeti Jobs."
+---
+
+The Admin API gives platform administrators the tools to monitor the overall health of Yeti Jobs and manage the relationship between users and companies. The dashboard provides a live count of every major entity in the system; the assign-user endpoint links a job seeker or recruiter to a company so they gain the company-employee role; and two search endpoints let admins quickly look up users and companies by partial name or email. All endpoints in this group require a valid `token` cookie issued to an account with the `admin` role.
+
+---
+
+### GET /api/v1/admin/dashboard
+
+Returns high-level platform statistics covering users, jobs, companies, applications, saved jobs, and verified email records.
+
+<Note>
+  Requires authentication and the `admin` role.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/admin/dashboard \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+**Response fields**
+
+<ResponseField name="message.users_count" type="string">
+  Total number of registered users.
+</ResponseField>
+
+<ResponseField name="message.jobs_count" type="string">
+  Total number of job listings ever posted.
+</ResponseField>
+
+<ResponseField name="message.companies_count" type="string">
+  Total number of registered companies.
+</ResponseField>
+
+<ResponseField name="message.applications_count" type="string">
+  Total number of job applications submitted.
+</ResponseField>
+
+<ResponseField name="message.saved_jobs_count" type="string">
+  Total number of bookmarked jobs across all users.
+</ResponseField>
+
+<ResponseField name="message.email_verified_count" type="string">
+  Total number of accounts with a confirmed email address.
+</ResponseField>
+
+```json
+{
+  "message": {
+    "users_count": "1240",
+    "jobs_count": "348",
+    "companies_count": "42",
+    "applications_count": "2871",
+    "saved_jobs_count": "965",
+    "email_verified_count": "1108"
+  }
+}
+```
+
+---
+
+### POST /api/v1/admin/assign-user
+
+Assigns an existing user to a company by setting their `company_id` column. Once assigned, the user gains the company-employee role and can access recruiter-only endpoints. A user who already belongs to a company cannot be reassigned without first clearing their `company_id`.
+
+<Note>
+  Requires authentication and the `admin` role.
+</Note>
+
+<ParamField body="uid" type="string" required>
+  UUID of the user to assign.
+</ParamField>
+
+<ParamField body="company_id" type="string" required>
+  UUID of the target company.
+</ParamField>
+
+```bash
+curl -s -X POST https://yeti-jobs.onrender.com/api/v1/admin/assign-user \
+  --cookie 'token=ADMIN_JWT_TOKEN' \
+  -H "Content-Type: application/json" \
+  -d '{
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "company_id": "c1d2e3f4-0000-1111-2222-aabbccddeeff"
+  }'
+```
+
+```json
+{
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "fname": "Jane",
+    "lname": "Doe",
+    "email": "jane.doe@example.com",
+    "role": "recruiter",
+    "company_id": "c1d2e3f4-0000-1111-2222-aabbccddeeff"
+  }
+}
+```
+
+---
+
+### GET /api/v1/admin/search/users
+
+Searches for users by first name, last name, or email using a case-insensitive `ILIKE` query. Returns a lightweight result set suitable for the admin user-picker UI.
+
+<Note>
+  Requires authentication and the `admin` role.
+</Note>
+
+<ParamField query="q" type="string" required>
+  Partial name or email to search for, e.g. `jane` or `@example.com`.
+</ParamField>
+
+```bash
+curl -s "https://yeti-jobs.onrender.com/api/v1/admin/search/users?q=jane" \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+```json
+{
+  "message": [
+    {
+      "fname": "Jane",
+      "lname": "Doe",
+      "company_id": null,
+      "experience": "3",
+      "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+    },
+    {
+      "fname": "Janet",
+      "lname": "Rivera",
+      "company_id": "c1d2e3f4-0000-1111-2222-aabbccddeeff",
+      "experience": "6",
+      "uid": "b2c3d4e5-f6a7-8901-bcde-f12345678901"
+    }
+  ]
+}
+```
+
+---
+
+### GET /api/v1/admin/search/company
+
+Searches for companies by name using a case-insensitive `ILIKE` query.
+
+<Note>
+  Requires authentication and the `admin` role.
+</Note>
+
+<ParamField query="q" type="string" required>
+  Partial company name to search for, e.g. `acme`.
+</ParamField>
+
+```bash
+curl -s "https://yeti-jobs.onrender.com/api/v1/admin/search/company?q=acme" \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+```json
+{
+  "message": [
+    {
+      "uid": "c1d2e3f4-0000-1111-2222-aabbccddeeff",
+      "name": "Acme Corp"
+    },
+    {
+      "uid": "d2e3f4a5-1111-2222-3333-bbccddeeff00",
+      "name": "Acme Digital"
+    }
+  ]
+}
+```
+
+---
+
+### GET /api/v1/admin/verify
+
+Verifies that the currently authenticated user holds the `admin` role. Returns `200 Success` for admins and `401 Unauthorized` for all other roles. Use this endpoint to gate admin-only UI sections on the frontend without decoding the JWT client-side.
+
+<Note>
+  Requires authentication. Returns `401` if the role is not `admin`.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/admin/verify \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+```json
+{
+  "message": "Success"
+}
+```
