@@ -22,14 +22,14 @@ When you upload a resume to Yeti Jobs, it doesn't just get stored — it gets re
     The backend instantiates a `PDFParse` parser with the raw file buffer and calls `getText()`. This extracts all readable text from your PDF without requiring a file to be written to disk, keeping the operation fully in-memory.
   </Step>
   <Step title="AI analysis via Groq API">
-    The extracted text is passed to the `gemini` utility (`backend/src/utils/grok.js`), which calls the Groq API using the OpenAI-compatible SDK. The model used is `openai/gpt-oss-20b`. The prompt instructs the model to return **only** a raw JSON object — no markdown, no code fences, no explanatory prose — with exactly two keys: `ats_scores` and `feedback`.
+    The extracted text is passed to the `gemini` utility (`backend/src/utils/grok.js`), which calls the Groq API using an OpenAI-compatible client. The call uses `client.responses.create` with model `"openai/gpt-oss-20b"` against base URL `https://api.groq.com/openai/v1`. The prompt instructs the model to return **only** a raw JSON object — no markdown, no code fences, no explanatory prose — with exactly two keys: `ats_scores` and `feedback`.
 
     The environment variable `GROK_API` must be set to a valid Groq API key for this step to succeed.
   </Step>
   <Step title="Parallel storage operations">
     Using `Promise.all`, the backend simultaneously:
     - Uploads the PDF to Supabase Storage (`resume` bucket) and gets the public URL.
-    - Inserts a new row into `ats_scores` with the `score` (integer) and `feedback` (JSONB array).
+    - Inserts a new row into `ats_scores` with the `score` (integer from `ats_scores` key) and `feedback` (JSONB array).
     - Updates the user's `resume_url` column in the `users` table.
 
     If any prior resume exists, the old Supabase object is deleted and the previous `ats_scores` row is removed before the new data is written. All writes are wrapped in a database transaction (`BEGIN` / `COMMIT` / `ROLLBACK`).
@@ -73,7 +73,7 @@ curl https://yeti-jobs.onrender.com/api/v1/users/resume \
 
 ### Response Format
 
-The API returns the raw JSON structure produced by the AI model, stored verbatim in the `ats_scores` table:
+The API returns the data stored in the `ats_scores` table, joined with the `resume_url` from `users`:
 
 ```json
 {
@@ -116,7 +116,7 @@ The `feedback` column is stored as `JSONB`, which allows efficient querying and 
 
 ## AI Prompt Structure
 
-The Groq API is called with a strict zero-markdown instruction. The prompt sent to `openai/gpt-oss-20b` looks like this:
+The Groq API is called via `client.responses.create` with model `"openai/gpt-oss-20b"`. The prompt enforces strict JSON-only output with no markdown or prose:
 
 ```text
 Must Not Use Any Ai Words
@@ -134,7 +134,7 @@ Strictly follow this format:
 Resume: <extracted text>
 ```
 
-The response from the model is parsed directly with `JSON.parse()`. If the model deviates from the expected format the parse will throw and the upload transaction is rolled back.
+The response from the model is parsed directly with `JSON.parse()` via `result.output_text`. The `ats_scores` value from the model response is stored as `score` in the `ats_scores` database table. If the model deviates from the expected format, the parse will throw and the upload transaction is rolled back.
 
 ## Environment Variable
 

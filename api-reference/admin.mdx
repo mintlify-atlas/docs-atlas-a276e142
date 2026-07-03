@@ -4,7 +4,28 @@ sidebarTitle: "Admin"
 description: "Admin-only REST endpoints for platform dashboard stats, assigning users to companies, and searching users and companies in Yeti Jobs."
 ---
 
-The Admin API gives platform administrators the tools to monitor the overall health of Yeti Jobs and manage the relationship between users and companies. The dashboard provides a live count of every major entity in the system; the assign-user endpoint links a job seeker or recruiter to a company so they gain the company-employee role; and two search endpoints let admins quickly look up users and companies by partial name or email. All endpoints in this group require a valid `token` cookie issued to an account with the `admin` role.
+The Admin API gives platform administrators the tools to monitor the overall health of Yeti Jobs and manage the relationship between users and companies. The dashboard provides a live count of every major entity in the system; the assign-user endpoint links a job seeker or recruiter to a company so they gain the company-employee role; and two search endpoints let admins quickly look up users and companies by partial name. All endpoints in this group require a valid `token` cookie issued to an account with the `admin` role — both `authUserMiddleware` and `isAdminMiddleware` are applied at the router level.
+
+---
+
+### GET /api/v1/admin/verify
+
+Verifies that the currently authenticated user holds the `admin` role. Returns `200 Success` for admins and `401 Unauthorized` for all other roles. Use this endpoint to gate admin-only UI sections on the frontend without decoding the JWT client-side.
+
+<Note>
+  This route is registered with `router.use` (not `router.get`), so it responds to all HTTP methods. The canonical usage is a `GET` request. Requires authentication and the `admin` role.
+</Note>
+
+```bash
+curl -s https://yeti-jobs.onrender.com/api/v1/admin/verify \
+  --cookie 'token=ADMIN_JWT_TOKEN'
+```
+
+```json
+{
+  "message": "Success"
+}
+```
 
 ---
 
@@ -105,14 +126,14 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/admin/assign-user \
 
 ### GET /api/v1/admin/search/users
 
-Searches for users by first name, last name, or email using a case-insensitive `ILIKE` query. Returns a lightweight result set suitable for the admin user-picker UI.
+Searches for users by first name or last name using a case-insensitive `ILIKE` query. Returns a lightweight result set suitable for the admin user-picker UI.
 
 <Note>
   Requires authentication and the `admin` role.
 </Note>
 
 <ParamField query="q" type="string" required>
-  Partial name or email to search for, e.g. `jane` or `@example.com`.
+  Partial first name or last name to search for, e.g. `jane`.
 </ParamField>
 
 ```bash
@@ -172,26 +193,5 @@ curl -s "https://yeti-jobs.onrender.com/api/v1/admin/search/company?q=acme" \
       "name": "Acme Digital"
     }
   ]
-}
-```
-
----
-
-### GET /api/v1/admin/verify
-
-Verifies that the currently authenticated user holds the `admin` role. Returns `200 Success` for admins and `401 Unauthorized` for all other roles. Use this endpoint to gate admin-only UI sections on the frontend without decoding the JWT client-side.
-
-<Note>
-  Requires authentication. Returns `401` if the role is not `admin`.
-</Note>
-
-```bash
-curl -s https://yeti-jobs.onrender.com/api/v1/admin/verify \
-  --cookie 'token=ADMIN_JWT_TOKEN'
-```
-
-```json
-{
-  "message": "Success"
 }
 ```

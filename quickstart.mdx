@@ -1,7 +1,7 @@
 ---
-title: "Get Started with Yeti Jobs in Under 10 Minutes"
+title: "Yeti Jobs Local Setup: Backend, Database, and Frontend"
 sidebarTitle: "Quickstart"
-description: "Set up and run Yeti Jobs locally with backend, frontend, and PostgreSQL database. Covers environment setup, migration, and server startup in under 10 minutes."
+description: "Clone Yeti Jobs, configure all environment variables, run the database migration, and start the Express API and React frontend in under 10 minutes."
 ---
 
 This guide walks you through cloning, configuring, and running Yeti Jobs on your local machine. By the end you will have a live PostgreSQL database, a running Express API, and the React dev server all communicating with each other. The entire process takes under 10 minutes on a standard development machine.
@@ -99,7 +99,7 @@ This guide walks you through cloning, configuring, and running Yeti Jobs on your
     The migration script creates all tables, enums, indexes, and triggers in your PostgreSQL database.
 
     ```bash
-    node db/migrate.js
+    npm run migrate
     ```
 
     **3d — Start the development server:**
@@ -115,7 +115,7 @@ This guide walks you through cloning, configuring, and running Yeti Jobs on your
 
     The server starts on `http://localhost:PORT` (default `http://localhost:3000`). You should see:
 
-    ```
+    ```text
     App is listening on the Server: http://localhost:3000
     ```
   </Step>
@@ -177,7 +177,7 @@ This guide walks you through cloning, configuring, and running Yeti Jobs on your
 
     You can also open the interactive Swagger UI to explore all available API endpoints:
 
-    ```
+    ```text
     http://localhost:3000/api/v1/swagger
     ```
 

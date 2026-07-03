@@ -1,7 +1,7 @@
 ---
-title: "Running Database Migrations for Yeti Jobs"
+title: "Yeti Jobs Database Migrations: Setup and Execution"
 sidebarTitle: "Migrations"
-description: "Run Yeti Jobs database migrations using the migrate.js script or by executing SQL files in order against your PostgreSQL instance."
+description: "Run Yeti Jobs database migrations using the migrate.js script or by executing the 14 SQL files in order against your PostgreSQL instance."
 ---
 
 Yeti Jobs manages its database schema through 14 numbered SQL files stored in `backend/db/`. Each file handles one concern — extensions, enums, tables, indexes, or triggers — and they must be executed in strict ascending order so that every object exists before it is referenced by a later file. Migrations can be run either with the included `migrate.js` Node.js script or manually through `psql`.

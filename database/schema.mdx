@@ -1,7 +1,7 @@
 ---
-title: "Database Schema: Tables, Enums, and Relationships"
+title: "Yeti Jobs Database Schema: Tables and Relationships"
 sidebarTitle: "Schema"
-description: "Yeti Jobs uses a normalized PostgreSQL schema with 10 tables, 5 custom enums, GIN full-text search index, triggers, and cascading foreign key constraints."
+description: "Yeti Jobs uses a normalized PostgreSQL schema with 10 tables, 7 custom enums, GIN full-text search index, triggers, and cascading foreign key constraints."
 ---
 
 Yeti Jobs is backed by a normalized PostgreSQL schema that enforces data integrity at every layer — from enum-constrained columns and cascading foreign keys to a GIN-indexed tsvector column for full-text job search. The schema is split across 14 numbered SQL files and executed in order during migration, ensuring every dependency (extensions → enums → tables → indexes → triggers) is created before it is referenced.

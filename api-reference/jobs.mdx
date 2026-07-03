@@ -21,7 +21,27 @@ Lists all jobs with basic pagination. Jobs are joined with their parent company 
 </ParamField>
 
 <ParamField query="sortby" type="string">
-  Column to sort by. Allowed values: `created_at` (default), `salary`, `total_job_views`.
+  Column to sort by. Validated against the allowed list: `uid`, `title`, `description`, `salary`, `job_type`, `is_job_open`, `created_by`, `created_at` (default), `skills`, `views`. Results are sorted descending.
+</ParamField>
+
+<ParamField query="min_salary" type="integer">
+  Minimum salary filter (not applied when omitted).
+</ParamField>
+
+<ParamField query="max_salary" type="integer">
+  Maximum salary filter (not applied when omitted).
+</ParamField>
+
+<ParamField query="min_exp" type="integer">
+  Minimum years of experience filter (not applied when omitted).
+</ParamField>
+
+<ParamField query="max_exp" type="integer">
+  Maximum years of experience filter (not applied when omitted).
+</ParamField>
+
+<ParamField query="job_type" type="string">
+  Filter by work arrangement: `Remote`, `Onsite`, or `Hybrid`.
 </ParamField>
 
 ```bash
@@ -55,7 +75,7 @@ curl -s "https://yeti-jobs.onrender.com/api/v1/jobs?page=1&limit=5"
 
 ### GET /api/v1/jobs/jobs
 
-Lists jobs with rich filtering. Multiple filters can be combined in a single request. Results are paginated and include a total count for building pagination UI.
+Lists jobs with rich filtering. Multiple filters can be combined in a single request. Results are paginated and include a total count for building pagination UI. Note the double `/jobs` segment in the path — this is the filtered listing endpoint, distinct from the basic `GET /api/v1/jobs`.
 
 <ParamField query="job_type" type="string">
   Filter by work arrangement: `Remote`, `Onsite`, or `Hybrid`.
@@ -94,7 +114,7 @@ Lists jobs with rich filtering. Multiple filters can be combined in a single req
 </ParamField>
 
 <ParamField query="sortby" type="string">
-  `created_at` (default), `salary`, or `total_job_views`.
+  `created_at` (default), `salary`, or `total_job_views`. Results are sorted ascending.
 </ParamField>
 
 <ParamField query="page" type="integer">
@@ -196,7 +216,7 @@ Creates a new job listing under the authenticated user's company. The `company_i
   One of `Remote`, `Onsite`, or `Hybrid`.
 </ParamField>
 
-<ParamField body="skills" type="array">
+<ParamField body="skills" type="array" required>
   Array of required skill strings, e.g. `["React", "Node.js"]`. A comma-separated string is also accepted.
 </ParamField>
 
@@ -205,11 +225,7 @@ Creates a new job listing under the authenticated user's company. The `company_i
 </ParamField>
 
 <ParamField body="location" type="string" required>
-  Job location. Minimum 3 characters.
-</ParamField>
-
-<ParamField body="expired_at" type="string">
-  ISO 8601 date after which the listing closes, e.g. `"2025-03-31"`.
+  Job location. Minimum 3 characters. Required by schema validation.
 </ParamField>
 
 ```bash
@@ -223,8 +239,7 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/jobs/new \
     "job_type": "Remote",
     "skills": ["Node.js", "PostgreSQL", "Docker"],
     "experience_years": 3,
-    "location": "New York, NY",
-    "expired_at": "2025-06-30"
+    "location": "New York, NY"
   }'
 ```
 

@@ -1,7 +1,7 @@
 ---
-title: "Run Yeti Jobs Backend with Docker"
+title: "Run Yeti Jobs Express Backend with Docker Containers"
 sidebarTitle: "Docker"
-description: "Build and run the Yeti Jobs Express backend in a Docker container. Covers Dockerfile details, build commands, run options, and environment variable injection."
+description: "Package the Yeti Jobs Express backend into a Docker image. Covers the two-stage Dockerfile, build and run commands, and Docker Compose."
 ---
 
 Yeti Jobs ships with Docker support for the Express backend, letting you package the Node.js server and its dependencies into a reproducible image that runs identically on any machine or cloud VM. The build uses a two-stage Dockerfile to keep the final image lean — dev dependencies are installed only during the build stage and are not carried into the production image.
@@ -110,7 +110,7 @@ CMD ["sh", "-c", "node db/migrate.js && node server.js"]
 
     You should see:
 
-    ```
+    ```text
     Database connected successfully
     Server running on port 3000
     ```

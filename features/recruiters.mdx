@@ -47,7 +47,7 @@ POST /api/v1/jobs/new
 </ParamField>
 
 <ParamField body="expired_at" type="date">
-  Expiry date for the listing in `YYYY-MM-DD` format. The nightly cron job closes listings older than their `expired_at` date automatically.
+  Expiry date for the listing in `YYYY-MM-DD` format. The nightly cron job closes listings past their `expired_at` date automatically.
 </ParamField>
 
 ### Example Request
@@ -238,3 +238,35 @@ curl https://yeti-jobs.onrender.com/api/v1/companies/{company_uid}/employees \
 ```
 
 The response includes each employee's `full_name`, `email`, `experience`, `education`, `role`, `resume_url`, and `profile_pic_url`.
+
+## Company-Wide Applications
+
+Retrieve all applications submitted across every job listing belonging to your company. The response joins the `applications`, `users`, and `jobs` tables to return applicant details alongside job context.
+
+```http
+GET /api/v1/companies/:id/applications
+```
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/companies/{company_uid}/applications \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+A sample record from the response:
+
+```json
+{
+  "application_id": "f4e3d2c1-0000-0000-0000-000000000050",
+  "status": "shortlisted",
+  "cover_letter": "I am excited to apply...",
+  "notice_period": 30,
+  "expected_salary": 95000,
+  "why_hire": "I bring 5 years of backend experience.",
+  "resume_url": "https://<supabase-project>.supabase.co/storage/v1/object/public/resume/upload/<uuid>-resume.pdf",
+  "phone_number": "+1-555-0100",
+  "job_title": "Senior Backend Engineer",
+  "total_job_views": 412,
+  "applicant_id": "b7e1a2f3-0000-4cde-9876-000000000099",
+  "job_id": "a3f2c1d4-89ab-4e56-b123-000000000001"
+}
+```

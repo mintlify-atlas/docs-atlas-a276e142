@@ -12,7 +12,7 @@ Yeti Jobs includes a notification system that records user-scoped events across 
 
 ## Notification Types
 
-The `type` column is a PostgreSQL enum that enforces a fixed set of values. Every notification must be one of the following:
+The `type` field is enforced against a fixed set of values in the controller. Every notification must be one of the following ten types:
 
 | Type | Description |
 |------|-------------|
@@ -57,7 +57,7 @@ curl -X PATCH https://yeti-jobs.onrender.com/api/v1/notifications/read-all \
 
 ### Send a Notification
 
-Manually create a notification record for the authenticated user. The `type` field must be one of the enum values listed above. Both `job_id` and `company_id` must be valid UUIDs — the middleware validates UUID format before the controller runs.
+Manually create a notification record for the authenticated user. The `type` field must be one of the ten values listed above. Both `job_id` and `company_id` must be valid UUIDs — the middleware validates UUID format before the controller runs.
 
 ```http
 POST /api/v1/notifications/:id
@@ -72,7 +72,7 @@ POST /api/v1/notifications/:id
 </ParamField>
 
 <ParamField body="type" type="string" required>
-  The notification type. Must be one of the ten enum values listed in the table above.
+  The notification type. Must be one of the ten values listed in the table above.
 </ParamField>
 
 ```bash
@@ -127,7 +127,7 @@ A single item from the `GET /api/v1/notifications/all` response array:
 | Field | Type | Description |
 |-------|------|-------------|
 | `uid` | UUID | Unique identifier for the notification. |
-| `type` | enum | One of the ten notification type values. |
+| `type` | string | One of the ten notification type values. |
 | `created_at` | timestamp | When the notification was created. |
 | `read_at` | timestamp \| null | `null` if unread; set to the read timestamp after marking as read. |
 | `job_id` | UUID | The associated job (joined to produce `job_title`). |

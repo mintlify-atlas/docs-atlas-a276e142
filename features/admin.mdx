@@ -65,8 +65,8 @@ Assigning a user to a company upgrades them from a `guest` job seeker to a compa
 POST /api/v1/admin/assign-user
 ```
 
-<ParamField body="user_id" type="string (UUID)" required>
-  The UUID of the user to be assigned. The field name in the request body is `uid`.
+<ParamField body="uid" type="string (UUID)" required>
+  The UUID of the user to be assigned to the company.
 </ParamField>
 
 <ParamField body="company_id" type="string (UUID)" required>

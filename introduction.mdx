@@ -1,7 +1,7 @@
 ---
-title: "Yeti Jobs: A Scalable PERN Job Portal Platform"
+title: "Yeti Jobs: PERN Job Portal with RBAC and ATS Scoring"
 sidebarTitle: "Introduction"
-description: "Yeti Jobs is a full-stack job portal built with PostgreSQL, Express, React, and Node.js. Connects job seekers, recruiters, and admins with RBAC and ATS scoring."
+description: "Yeti Jobs connects job seekers, recruiters, and admins via a PERN stack with RBAC, Groq AI ATS scoring, full-text search, and Supabase file storage."
 ---
 
 Yeti Jobs is a full-stack job portal platform built on the PERN stack — PostgreSQL, Express, React, and Node.js. It brings together job seekers, recruiters, and platform administrators under a single unified system with role-based access control, ATS résumé scoring, full-text job search, file storage via Supabase, and automated background tasks powered by `node-cron`. Whether you're searching for your next opportunity, managing a company's hiring pipeline, or overseeing the entire platform, Yeti Jobs provides a purpose-built experience for every role.
@@ -11,13 +11,13 @@ Yeti Jobs is a full-stack job portal platform built on the PERN stack — Postgr
 Yeti Jobs is designed around three distinct user roles, each with their own set of capabilities and access boundaries enforced at the client, server, and database levels.
 
 <CardGroup cols={3}>
-  <Card title="Job Seekers" icon="user">
+  <Card title="Job Seekers" icon="user" href="/quickstart">
     Search and browse job listings, apply or withdraw applications, bookmark jobs, upload résumés and profile pictures, receive ATS scoring and feedback, view company profiles, and manage a personal notifications panel.
   </Card>
-  <Card title="Recruiters" icon="briefcase">
+  <Card title="Recruiters" icon="briefcase" href="/quickstart">
     Create, edit, and delete job postings under a company, manage all applicants and move them through hiring stages (applied → shortlisted → hired / rejected), view company dashboard stats, and manage company followers.
   </Card>
-  <Card title="Admins" icon="shield-halved">
+  <Card title="Admins" icon="shield-halved" href="/quickstart">
     Assign users to companies, create and update company records, access a full company overview dashboard, and view platform-wide statistics including total jobs, applications, open listings, and followers.
   </Card>
 </CardGroup>
@@ -27,7 +27,7 @@ Yeti Jobs is designed around three distinct user roles, each with their own set 
 Every layer of Yeti Jobs is built with production-proven, open-source technology. The table below maps each tool to its role in the system.
 
 | Layer | Technology | Version |
-|-------|-----------|---------|
+|-------|-----------|---------| 
 | Frontend UI | React | 19.2.0 |
 | Styling | TailwindCSS | 4.2.1 |
 | Routing | React Router | 7.13.1 |
@@ -51,7 +51,7 @@ Every layer of Yeti Jobs is built with production-proven, open-source technology
 - **Automated Job Expiry** — a `node-cron` task runs every night at midnight and closes any job posting older than 30 days.
 - **Supabase File Storage** — résumés, profile pictures, and company logos are uploaded directly to Supabase Storage buckets; public URLs are persisted in the database.
 - **Swagger API Documentation** — interactive API explorer available at `/api/v1/swagger`.
-- **Rate Limiting & Security Headers** — `express-rate-limit` enforces 200 req/min globally; `helmet` strips `X-Powered-By` and adds 12 security response headers against XSS and other vectors.
+- **Rate Limiting & Security Headers** — `express-rate-limit` enforces 200 req/min globally; `helmet` strips `X-Powered-By` and adds security response headers against XSS and other vectors.
 - **Pagination** — job listings and company pages return paginated results to keep payload size bounded.
 
 ## Explore Further

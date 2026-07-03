@@ -1,7 +1,7 @@
 ---
-title: "Deploy Yeti Jobs to Vercel and Render"
+title: "Deploy Yeti Jobs: Frontend on Vercel, API on Render"
 sidebarTitle: "Vercel & Render"
-description: "Deploy the Yeti Jobs React frontend to Vercel and the Express backend to Render. Includes Supabase PostgreSQL setup, environment variable configuration, and cold start notes."
+description: "Deploy the Yeti Jobs React frontend to Vercel and the Express API to Render, with Supabase for PostgreSQL, storage, and cold-start tips."
 ---
 
 Yeti Jobs runs across three managed platforms in production: the React frontend is hosted on **Vercel**, the Express API is hosted on **Render**, and the PostgreSQL database plus file storage live on **Supabase**. This page walks through deploying each layer, connecting them together, and handling the quirks of free-tier hosting.
@@ -56,12 +56,33 @@ Vercel auto-detects Vite projects — no build configuration is required. The `f
 
 ---
 
+## Backend on Vercel (alternative)
+
+The backend also ships with a `backend/vercel.json` that enables deploying the Express API as Vercel Serverless Functions. When deployed this way, every inbound request is routed to `src/app.js`, which is the Express application entry point compiled with the `@vercel/node` runtime.
+
+```json backend/vercel.json
+{
+  "builds": [
+    { "src": "src/app.js", "use": "@vercel/node" }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "src/app.js" }
+  ]
+}
+```
+
+<Note>
+  Serverless deployments on Vercel do not maintain persistent connections between invocations. This means the `pg.Pool` in `src/db.js` reconnects on each cold start, and long-lived features such as cron jobs and WebSocket connections will not work as expected. For a production deployment that needs persistent state, use Render (documented below) instead of Vercel for the backend.
+</Note>
+
+---
+
 ## Backend on Render
 
 The Express server is deployed as a persistent **Web Service** on Render. Unlike Vercel serverless functions, Render runs a long-lived Node process — which suits Express well for keeping WebSocket connections, cron jobs, and pooled database connections alive.
 
 <Warning>
-  **Cold starts on the free tier:** Render's free Web Service spins down after **15 minutes of inactivity**. The first request after a sleep period can take 30–60 seconds to respond while the instance boots. The Yeti Jobs repository includes a GitHub Actions workflow that pings the backend every 15 minutes to prevent sleep. Enable it by ensuring the workflow file is present and the repository's Actions are enabled.
+  **Cold starts on the free tier:** Render's free Web Service spins down after **15 minutes of inactivity**. The first request after a sleep period can take 30–60 seconds to respond while the instance boots. The Yeti Jobs repository includes a GitHub Actions workflow that pings the backend every 5 minutes to prevent sleep. Enable it by ensuring the workflow file is present and the repository's Actions are enabled.
 </Warning>
 
 <Steps>
@@ -105,7 +126,7 @@ The Express server is deployed as a persistent **Web Service** on Render. Unlike
 <Tip>
   **Use the Supabase connection pooler, not the direct connection.** Render instances use **IPv6** by default. The Supabase direct database connection (port `5432`) is IPv4-only and will time out from Render. Always use the **Session / Transaction pooler URL on port `6543`** found in **Supabase → Project Settings → Database → Connection pooling**. Your `DATABASE_PASSWORD` variable should look like:
 
-  ```
+  ```text
   postgresql://postgres.[ref]:[password]@aws-0-us-east-1.pooler.supabase.com:6543/postgres
   ```
 </Tip>
@@ -170,21 +191,21 @@ To enable storage:
 
 ## Keep-alive for Render free tier
 
-Render's free tier sleeps instances after 15 minutes of inactivity. Yeti Jobs handles this with a GitHub Actions workflow that sends a request to the backend API on a 15-minute schedule:
+Render's free tier sleeps instances after 15 minutes of inactivity. Yeti Jobs handles this with a GitHub Actions workflow at `.github/workflows/keep-alive.yml` that pings the backend health endpoint on a 5-minute schedule:
 
-```yaml .github/workflows/keep-alive.yml (example)
+```yaml .github/workflows/keep-alive.yml
 name: Keep Render Alive
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping backend
-        run: curl -s https://yeti-jobs.onrender.com/api/v1/swagger > /dev/null
+      - name: Ping Render
+        run: curl https://yeti-jobs.onrender.com/api/v1/health
 ```
 
 <Warning>

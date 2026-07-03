@@ -6,9 +6,31 @@ description: "Job seekers on Yeti Jobs can search listings with full-text search
 
 Yeti Jobs gives job seekers a complete toolkit for navigating the hiring process. From discovering open roles with full-text search to tracking every application you've submitted, the platform is designed to keep you in control at every step. You can save jobs for later, follow companies you're interested in, upload your resume for instant AI-powered ATS feedback, and monitor the status of your active applications — all through a clean REST API backed by PostgreSQL.
 
-## Browsing and Searching Jobs
+## Browsing Jobs
 
-Every visitor can fetch the full list of active job postings. The listing endpoint supports pagination and sorting so you can page through results efficiently.
+Every visitor can fetch the full list of active job postings without authentication. Results are paginated and sortable.
+
+```http
+GET /api/v1/jobs
+```
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `page` | integer | `1` | Page number |
+| `limit` | integer | `10` | Results per page |
+| `sortby` | string | `created_at` | Sort column (`created_at`, `salary`, `total_job_views`) |
+
+```bash
+curl https://yeti-jobs.onrender.com/api/v1/jobs?page=1&limit=10
+```
+
+## Filtered Job Listings
+
+For fine-grained discovery, use the filtered listing endpoint. It supports salary range, experience level, work arrangement, location, skills, job status, and recency filters.
+
+```http
+GET /api/v1/jobs/jobs
+```
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -19,22 +41,32 @@ Every visitor can fetch the full list of active job postings. The listing endpoi
 | `min_salary` | integer | — | Minimum salary filter |
 | `max_salary` | integer | — | Maximum salary filter |
 | `min_exp` | integer | — | Minimum years of experience |
-| `location` | string | — | Partial location match |
-| `skills` | string | — | Comma-separated skills to match |
+| `max_exp` | integer | — | Maximum years of experience |
+| `location` | string | — | Partial location match (case-insensitive) |
+| `skills` | string | — | Comma-separated skills to match against the job's skills array |
+| `status` | string | — | `open` or `closed` to filter by listing status |
+| `posted` | string | — | Recency filter: `24h`, `7d`, or `30d` |
 
-```http
-GET /api/v1/jobs
+```bash
+curl "https://yeti-jobs.onrender.com/api/v1/jobs/jobs?job_type=Remote&min_salary=80000&skills=Node.js,PostgreSQL&page=1&limit=10"
 ```
+
+## Searching Jobs by Title
 
 For keyword-based discovery, use the full-text search endpoint. It queries a PostgreSQL GIN-indexed `tsvector` column (`search_title`) for fast, relevance-ranked results. Authentication is required.
 
 ```http
-GET /api/v1/jobs/search?title=backend+engineer
+GET /api/v1/jobs/search?title=
 ```
 
 <Note>
-  The `title` query parameter (not `q`) is used for full-text job search. Searches are backed by a PostgreSQL `plainto_tsquery` call against the `search_title` tsvector column.
+  The `title` query parameter drives full-text job search. Searches are backed by a PostgreSQL `plainto_tsquery` call against the `search_title` tsvector column.
 </Note>
+
+```bash
+curl "https://yeti-jobs.onrender.com/api/v1/jobs/search?title=backend+engineer" \
+  -H 'Cookie: token=<your_jwt_token>'
+```
 
 ## Applying to a Job
 
@@ -195,6 +227,17 @@ POST /api/v1/companies/:id/follow
 
 ```bash
 curl -X POST https://yeti-jobs.onrender.com/api/v1/companies/{company_uid}/follow \
+  -H 'Cookie: token=<your_jwt_token>'
+```
+
+To unfollow a company you are currently following:
+
+```http
+DELETE /api/v1/companies/:id/follow
+```
+
+```bash
+curl -X DELETE https://yeti-jobs.onrender.com/api/v1/companies/{company_uid}/follow \
   -H 'Cookie: token=<your_jwt_token>'
 ```
 

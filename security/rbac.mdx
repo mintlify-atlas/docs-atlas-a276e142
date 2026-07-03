@@ -18,11 +18,11 @@ The default role assigned to every new account. Guests can browse and search job
 
 ### `recruiter` — Company Employee
 
-Recruiters are `guest` users who have been assigned to a company (their `company_id` column is non-null). They can create, edit, and delete job listings for their company, view the list of applicants, change application statuses, and access the company dashboard. Recruiters cannot apply to jobs — the `isJobSeeker` middleware blocks that action for any non-`guest` user.
+Users with `role = 'recruiter'` and a non-null `company_id` are treated as company employees. The `recruiter` role must be assigned directly in the database — there is no API endpoint to promote a `guest` to `recruiter`. Recruiters can create, edit, and delete job listings for their company, view the list of applicants, change application statuses, and access the company dashboard. Recruiters cannot apply to jobs — the `isJobSeeker` middleware blocks that action for any user whose role is not `'guest'`.
 
 ### `admin`
 
-The platform administrator role. Admins bypass ownership checks on every resource type handled by `isOwner`, and have access to the `/api/v1/admin/*` route group. This includes managing all companies, assigning users to companies, and viewing platform-wide statistics.
+The platform administrator role. Admins have access to the `/api/v1/admin/*` route group, which includes managing all companies, assigning users to companies, and viewing platform-wide statistics. The `isOwner` middleware contains an early `next()` call for admins, but because it lacks a `return`, execution continues through the ownership checks — see the [`isOwner`](#isowner) section below for details.
 
 <Warning>
   There is no API endpoint to grant the `admin` role. It must be set directly in the `users` table via a database query: `UPDATE users SET role = 'admin' WHERE email = 'you@example.com';`
@@ -37,7 +37,7 @@ All eight middleware functions live in `backend/src/Middleware/`.
 | `isLoggedIn`            | `isLoggedIn.js`             | Verifies the JWT cookie and attaches the decoded payload to `req.user`       |
 | `isAdmin`               | `isAdmin.js`                | Rejects requests where `req.user.role !== 'admin'`                           |
 | `isJobSeeker`           | `isJobSeeker.js`            | Rejects requests where `req.user.role !== 'guest'`                           |
-| `isCompanyEmployee`     | `isCompanyEmployee.js`      | Requires `role === 'recruiter'` **and** a non-null `company_id`; admins pass |
+| `isCompanyEmployee`     | `isCompanyEmployee.js`      | Requires `role === 'recruiter'` **and** a non-null `company_id`              |
 | `isOwner`               | `isOwner.js`                | Queries the DB to confirm the user owns the target resource                  |
 | `alreadyLoggedIn`       | `alreadyLoggedIn.js`        | Blocks login/signup if a valid JWT cookie already exists                     |
 | `isAuthButUnverified`   | `isAuthButUnverified.js`    | Allows only unverified users to reach the `/verify` endpoints                |
@@ -92,13 +92,13 @@ const isJobSeeker = (req, res, next) => {
 
 ### `isCompanyEmployee`
 
-Confirms the user is a recruiter assigned to a company. Admins are given an unconditional pass via an early `next()` call.
+Confirms the user is a recruiter assigned to a company. The middleware checks `role === 'recruiter'` and a non-null `company_id`. Note that the admin branch calls `next()` without an early `return`, so execution continues to the `role !== 'recruiter'` check — in practice, admin requests will be rejected with `403` by this middleware.
 
 ```javascript
 const isCompanyEmployee = async (req, res, next) => {
   const { role, company_id } = req?.user;
   if (role == 'admin') {
-    next();
+    next(); // missing return — falls through to the recruiter check below
   }
   if (role !== 'recruiter') {
     return res.status(403).json({ message: "You're not a employee of the company" });
@@ -112,14 +112,14 @@ const isCompanyEmployee = async (req, res, next) => {
 
 ### `isOwner`
 
-A factory function that returns a middleware configured for a specific resource type. It issues a targeted `SELECT EXISTS` query to the database to confirm ownership before allowing any destructive or sensitive operation.
+A factory function that returns a middleware configured for a specific resource type. It issues a targeted `SELECT EXISTS` query to the database to confirm ownership before allowing any destructive or sensitive operation. The middleware checks `role === "admin"` and calls `next()`, but the missing `return` means execution falls through to the ownership checks regardless — admins are subject to the same ownership queries as other users.
 
 ```javascript
 const isOwnerMiddleware = (type = "users") => {
   return async (req, res, next) => {
     const { id } = req.params;
     const { uid, role, company_id } = req.user;
-    if (role === "admin") next();
+    if (role === "admin") next(); // missing return — ownership checks still run for admins
 
     let query, params;
     switch (type) {
@@ -184,7 +184,7 @@ const alreadyLoggedIn = (req, res, next) => {
 
 ### `isAuthButUnverified`
 
-The mirror of `isLoggedIn` — it requires a valid JWT cookie but rejects requests from **already-verified** users. This restricts the `/verify` and `/verify/resend` endpoints so that they can only be reached by users who signed up but have not yet confirmed their email.
+Guards the `/verify` and `/verify/resend` endpoints. The middleware requires a valid JWT cookie and is intended to block already-verified users from hitting these routes. It checks `req.user.isVerified == true` to detect a verified user. However, the JWT payload stores the verification flag under the key `verify` (not `isVerified`) — see the JWT payload table in [Authentication](/security/authentication). Because `req.user.isVerified` will always be `undefined`, the guard currently allows any cookie-holder through regardless of verification status; the actual verification-state enforcement for these routes is handled inside the controller itself.
 
 ```javascript
 const isUnverifiedUser = async (req, res, next) => {
@@ -192,7 +192,7 @@ const isUnverifiedUser = async (req, res, next) => {
   if (!token) return res.status(401).json({ message: 'User is Not Logged In.' });
   try {
     req.user = jwt.verify(token, process.env.JSON_SECRET_KEY);
-    if (req.user.isVerified == true) {
+    if (req.user.isVerified == true) { // note: JWT payload uses 'verify', not 'isVerified'
       return res.status(409).json({ message: "User is Already Verified." });
     }
     next();

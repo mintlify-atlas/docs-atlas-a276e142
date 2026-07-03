@@ -16,12 +16,15 @@ The Yeti Jobs API uses **JWT authentication via HTTP-only cookies**. The full fl
 
 <Step title="Sign Up">
 
-Create a new account by sending your name, email, password, and role. The `role` field determines what the account can do on the platform:
+Create a new account by sending your name, education level, email, and password. The account role is assigned automatically by the server — all new accounts default to `guest` (job seeker). An admin must later change the role to `recruiter` if required.
 
-| Role | Description |
-|------|-------------|
-| `guest` | Job seeker — can browse jobs, apply, bookmark, and manage their profile. |
-| `recruiter` | Company employee — gains full recruiter capabilities after an admin assigns them to a company. |
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `fname` | string | Yes | First name, minimum 2 characters |
+| `lname` | string | Yes | Last name, minimum 2 characters |
+| `education` | string | Yes | One of: `Basic`, `Matrix`, `High School`, `Undergraduation`, `Postgraduation` |
+| `email` | string | Yes | Must be a valid email with a resolvable mail domain |
+| `password` | string | Yes | Must satisfy the server-side password regex |
 
 **Request**
 
@@ -31,9 +34,9 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/signup \
   -d '{
     "fname": "Jane",
     "lname": "Doe",
+    "education": "Undergraduation",
     "email": "jane@example.com",
-    "password": "SecurePass123!",
-    "role": "guest"
+    "password": "SecurePass123!"
   }'
 ```
 
@@ -41,14 +44,14 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/signup \
 
 ```json
 {
-  "message": "Signup successful, please verify your email"
+  "message": "Succssfully Signed Up, Verification Code have been sent to your mail"
 }
 ```
 
-The server immediately dispatches a 6-digit verification code to the email address you provided. The account exists but is in an **unverified** state — you cannot perform authenticated actions until the email is confirmed.
+The server immediately dispatches a 6-digit verification code to the email address you provided and sets a temporary `token` cookie marking the session as **unverified**. You cannot perform authenticated actions until the email is confirmed.
 
 <Tip>
-  `fname` and `lname` are stored separately in the database. Both fields are required and are validated server-side with Zod before the record is created.
+  `fname` and `lname` are stored separately in the database. Both fields are required and are validated server-side with Zod before the record is created. The `role` field is **not** accepted at signup — the server assigns it automatically.
 </Tip>
 
 </Step>
@@ -72,7 +75,7 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/verify \
 
 ```json
 {
-  "message": "Email verified successfully"
+  "message": "Verification Code Have Been Succssfully Verified"
 }
 ```
 
@@ -108,23 +111,11 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/login \
 
 **Response `200 OK`**
 
-The response body includes the authenticated user object. The server simultaneously sets the `token` HTTP-only cookie:
+The server sets the `token` HTTP-only cookie and returns a confirmation message:
 
 ```json
 {
-  "message": "Login successful",
-  "user": {
-    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    "fname": "Jane",
-    "lname": "Doe",
-    "email": "jane@example.com",
-    "role": "guest",
-    "company_id": null,
-    "resume_url": null,
-    "profile_pic_url": null,
-    "skills": [],
-    "experience": 0
-  }
+  "message": "Succssfully Logged In"
 }
 ```
 
@@ -154,8 +145,13 @@ curl -s https://yeti-jobs.onrender.com/api/v1/users/login-status \
 
 ```json
 {
-  "message": "User is logged in",
-  "loggedIn": true
+  "message": {
+    "uid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "role": "guest",
+    "company_id": null,
+    "verify": true
+  },
+  "url": null
 }
 ```
 
@@ -190,11 +186,11 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password \
   }'
 ```
 
-**Response `200 OK`**
+**Response `201 Created`**
 
 ```json
 {
-  "message": "Password reset code sent to your email"
+  "message": "The password Have Beeen forget you can check your email for verify your code."
 }
 ```
 
@@ -206,7 +202,13 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password \
 
 <Step title="Verify the Code and Set a New Password">
 
-Submit the reset code alongside the new password. The endpoint validates the code's expiry and `verified_type` before committing the change.
+Submit the reset code, the account email, and the new password together. The endpoint validates the code's expiry and `verified_type` before committing the change.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `code` | number | Yes | The 6-digit code sent to your email |
+| `email` | string | Yes | The email address of the account being reset |
+| `newpassword` | string | Yes | The replacement password |
 
 **Request**
 
@@ -215,15 +217,16 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/forget-password/veri
   -H "Content-Type: application/json" \
   -d '{
     "code": 123456,
-    "password": "NewPass123!"
+    "email": "jane@example.com",
+    "newpassword": "NewPass123!"
   }'
 ```
 
-**Response `200 OK`**
+**Response `201 Created`**
 
 ```json
 {
-  "message": "Password reset successfully"
+  "message": "You: Jane, Doe Password have been updated"
 }
 ```
 
@@ -235,15 +238,15 @@ After a successful reset, proceed to [Step 3 — Log In](#step-3-log-in) with th
 
 ## Token Lifetime and Expiry
 
-The JWT lifetime is controlled by the `MAXAGE` environment variable on the server. When the token expires, protected routes return `401 Unauthorized` and the client must log in again to receive a new cookie.
+The JWT lifetime is controlled by the `MAXAGE` environment variable on the server. The token is signed with the `JSON_SECRET_KEY` environment variable. When the token expires, protected routes return `401 Unauthorized` and the client must log in again to receive a new cookie.
 
 ## Role-Based Access at a Glance
 
-| Role | Key permissions |
-|------|----------------|
-| `guest` | Browse & search jobs, apply, bookmark, manage own profile |
-| `recruiter` | Create / edit / delete jobs, view applicants, change applicant status, access company dashboard (requires admin to assign company first) |
-| `admin` | All recruiter actions + assign users to companies, delete companies, access admin dashboard |
+| Role | Description | Key permissions |
+|------|-------------|----------------|
+| `guest` | Job seeker — assigned automatically on signup | Browse & search jobs, apply, bookmark, manage own profile |
+| `recruiter` | Company employee — assigned by an admin | Create / edit / delete jobs, view applicants, change applicant status, access company dashboard (requires admin to assign company first) |
+| `admin` | Platform administrator | All recruiter actions + assign users to companies, delete companies, access admin dashboard |
 
 Routes enforce roles via dedicated middleware (`isAdmin`, `isJobSeeker`, `isOwnerMiddleware`). Attempting an action outside your role returns `403 Forbidden`.
 

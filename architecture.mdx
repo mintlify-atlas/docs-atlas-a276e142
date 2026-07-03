@@ -1,5 +1,5 @@
 ---
-title: "Yeti Jobs System Architecture and Data Flow"
+title: "Yeti Jobs Architecture: PERN Stack Layers and Data Flow"
 sidebarTitle: "Architecture"
 description: "Explore Yeti Jobs' layered PERN architecture: React client, Express API, PostgreSQL database, Supabase storage, and third-party service integrations."
 ---
@@ -8,7 +8,7 @@ Yeti Jobs is structured as a classic layered PERN architecture where each tier h
 
 ## System Overview
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────┐
 │                        CLIENT LAYER                         │
 │  React 19 + Vite  │  TailwindCSS  │  React Router 7         │
@@ -58,7 +58,7 @@ Yeti Jobs is structured as a classic layered PERN architecture where each tier h
 
 ## Layer Reference
 
-<Card title="React Frontend" icon="browser">
+### React Frontend
 
 The client is a single-page application built with **React 19** and bundled by **Vite 7**. TailwindCSS 4 handles all styling with a utility-first approach, and **React Router 7** manages client-side routing with lazy-loaded routes using `React.lazy()` and `Suspense` to keep the initial bundle small.
 
@@ -72,9 +72,8 @@ The client is a single-page application built with **React 19** and bundled by *
 - Admins have broader access but are still restricted from guest and recruiter action pages.
 
 Key frontend libraries: `react-router` 7.13.1, `axios` 1.13.5, `react-toastify` 11.0.5, `react-select` 5.10.2, `react-phone-number-input` 3.4.16, `@vercel/analytics`, `@vercel/speed-insights`.
-</Card>
 
-<Card title="Express API — MVC Backend" icon="server">
+### Express API — MVC Backend
 
 The backend is an **Express 5** application structured with a strict **MVC pattern**. All routes are prefixed with `/api/v1` for versioning, making it straightforward to introduce a `/api/v2` namespace without breaking existing clients.
 
@@ -82,7 +81,7 @@ The backend is an **Express 5** application structured with a strict **MVC patte
 
 1. `cors` — whitelists only `CLIENT_BASE_URL`; blocks all other origins.
 2. `express-rate-limit` — 200 requests per minute globally; 2 requests per minute on password-reset routes.
-3. `helmet` — strips `X-Powered-By`, adds 12 security response headers (CSP, HSTS, X-Frame-Options, etc.).
+3. `helmet` — strips `X-Powered-By`, adds security response headers (CSP, HSTS, X-Frame-Options, etc.).
 4. `express.json()` — parses JSON request bodies.
 5. `cookie-parser` — makes the JWT cookie available as `req.cookies`.
 6. `authUserMiddleware` (`isLoggedIn`) — verifies the JWT on protected route groups.
@@ -105,9 +104,8 @@ The backend is an **Express 5** application structured with a strict **MVC patte
 **Validation** is applied at three levels — Zod schemas on the server, client-side form validation, and database-level constraints — so that invalid data cannot persist even if the upper layers are bypassed.
 
 The global error handler returns consistent JSON shapes: `{ message: string }` with appropriate `2xx`, `4xx`, or `5xx` status codes.
-</Card>
 
-<Card title="PostgreSQL Database" icon="database">
+### PostgreSQL Database
 
 The database uses **raw SQL** through the `pg` connection pool — no ORM. This gives full control over query plans, index usage, and schema design.
 
@@ -138,9 +136,8 @@ The database uses **raw SQL** through the `pg` connection pool — no ORM. This 
 - **Pagination** on all list endpoints to bound response payload size.
 
 Queries are reviewed with `EXPLAIN ANALYZE` to catch slow plans before reaching production.
-</Card>
 
-<Card title="Supabase — Storage and Hosted Database" icon="cloud">
+### Supabase — Storage and Hosted Database
 
 Supabase serves two distinct roles in Yeti Jobs.
 
@@ -154,9 +151,8 @@ Configuration env vars:
 URL_SUPABASE_CONNECT=https://your-project-id.supabase.co
 ANON_KEY_SUPABASE=your_supabase_anon_key
 ```
-</Card>
 
-<Card title="Third-Party Integrations" icon="plug">
+### Third-Party Integrations
 
 **Groq AI — ATS Résumé Scoring**
 
@@ -180,7 +176,7 @@ The password-reset route is strictly rate-limited to **2 requests per minute** t
 
 A cron task registered in `src/services/cron-task.js` fires every night at **midnight (00:00)**. It executes a single `UPDATE` query that sets `is_job_open = 'closed'` on all `jobs` rows where `created_at` is older than 30 days and the job is still marked open. The number of affected rows is logged after each run. Because the update is a single query it does not hold a table lock for a meaningful duration even at scale.
 
-```
+```text
 Schedule:   0 0 * * *   (every day at 00:00)
 Action:     UPDATE jobs SET is_job_open = 'closed'
             WHERE created_at < NOW() - INTERVAL '30 days'
@@ -190,7 +186,8 @@ Action:     UPDATE jobs SET is_job_open = 'closed'
 **Swagger UI**
 
 Interactive API documentation is served from `/api/v1/swagger` using `swagger-ui-express` and a YAML spec loaded with `yamljs`. This provides a live, explorable reference for all backend endpoints including request parameters, body schemas, and response formats.
-</Card>
+
+---
 
 ## Security Architecture
 
@@ -201,7 +198,7 @@ The platform applies defence-in-depth across every layer.
 | Authentication | JWT in HTTP-only cookie, signed with `JSON_SECRET_KEY`, configurable expiry via `MAXAGE` |
 | Authorisation | RBAC enforced at client route guards, Express middleware, and PostgreSQL constraints |
 | Rate limiting | 200 req/min globally; 2 req/min on password-reset via `express-rate-limit` |
-| Security headers | `helmet` (12 headers including CSP, HSTS, X-Frame-Options) |
+| Security headers | `helmet` (CSP, HSTS, X-Frame-Options, and more) |
 | CORS | Only `CLIENT_BASE_URL` is whitelisted |
 | Input validation | Zod schemas server-side + database-level enums and constraints |
 | Password hashing | `bcryptjs` |
@@ -209,7 +206,7 @@ The platform applies defence-in-depth across every layer.
 
 ## Deployment Topology
 
-```
+```text
 Internet
    │
    ├──▶ Vercel (React SPA)  ──────────────────────▶ Render (Express API)

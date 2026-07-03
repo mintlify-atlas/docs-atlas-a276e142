@@ -4,7 +4,7 @@ sidebarTitle: "Companies"
 description: "REST endpoints for creating, updating, and browsing companies, accessing recruiter dashboards, and managing company followers in Yeti Jobs."
 ---
 
-The Companies API manages employer profiles on the Yeti Jobs platform. Administrators can register new companies and upload logos (stored in Supabase Storage); company employees can update their profile, view a real-time dashboard of jobs, applications, and follower counts, and browse their applicant pipeline. Job seekers can browse all companies, follow or unfollow specific organisations, and view company-specific job listings. Most write operations require the caller to be an authenticated company employee with ownership of the target record.
+The Companies API manages employer profiles on the Yeti Jobs platform. Administrators can register new companies and upload logos (stored in Supabase Storage); company employees can update their profile, view a real-time dashboard of jobs, applications, and follower counts, and browse their applicant pipeline. Job seekers can browse all companies, follow or unfollow specific organisations, and view company-specific job listings. All endpoints in this group require a valid `token` cookie — `authUserMiddleware` is applied at the router level. Write operations additionally require the company-employee role and ownership of the target record.
 
 ---
 
@@ -13,7 +13,7 @@ The Companies API manages employer profiles on the Yeti Jobs platform. Administr
 Returns a paginated list of all registered companies, each including an aggregated `job_count`.
 
 <Note>
-  No authentication is required for this endpoint.
+  Requires authentication (`token` cookie).
 </Note>
 
 <ParamField query="page" type="integer">
@@ -25,7 +25,8 @@ Returns a paginated list of all registered companies, each including an aggregat
 </ParamField>
 
 ```bash
-curl -s "https://yeti-jobs.onrender.com/api/v1/companies/all?page=1&limit=5"
+curl -s "https://yeti-jobs.onrender.com/api/v1/companies/all?page=1&limit=5" \
+  --cookie 'token=JWT_TOKEN'
 ```
 
 ```json
@@ -55,7 +56,7 @@ curl -s "https://yeti-jobs.onrender.com/api/v1/companies/all?page=1&limit=5"
 Creates a new company profile. The company logo must be uploaded as a file; it is stored in Supabase Storage and the public URL is saved to the `logo_url` column. Send the request as `multipart/form-data`.
 
 <Note>
-  Authentication is not enforced by the route middleware but the company record is linked to the creator's session. In production deployments this endpoint is typically restricted to administrators.
+  Requires authentication. In production this endpoint is typically used by administrators to register companies before assigning employees.
 </Note>
 
 <ParamField body="name" type="string" required>
@@ -163,7 +164,7 @@ curl -s https://yeti-jobs.onrender.com/api/v1/companies/followers \
 Returns the full profile of a single company. For `guest`-role users the response additionally includes an `is_followed` boolean indicating whether the caller follows this company.
 
 <Note>
-  No authentication is required; however, if a `token` cookie is present the response is personalised with `is_followed`.
+  Requires authentication (`token` cookie). If the caller has the `guest` role the response includes an `is_followed` flag.
 </Note>
 
 <ParamField path="id" type="string" required>
@@ -367,7 +368,7 @@ curl -s https://yeti-jobs.onrender.com/api/v1/companies/c1d2e3f4-0000-1111-2222-
 Returns all job listings posted by the specified company, including view counts, open/closed status, and the creator's user ID.
 
 <Note>
-  No authentication is required for this endpoint.
+  Requires authentication (`token` cookie).
 </Note>
 
 <ParamField path="id" type="string" required>

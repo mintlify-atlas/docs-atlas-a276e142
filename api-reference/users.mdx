@@ -4,7 +4,7 @@ sidebarTitle: "Users"
 description: "REST endpoints for user authentication, profile management, resume upload, ATS scoring, education, skills, and company following in Yeti Jobs."
 ---
 
-The Users API handles the complete lifecycle of a Yeti Jobs account — from signing up and verifying your email to managing your profile, uploading a resume for ATS scoring, adding education records, tracking skills, and following companies. Authentication is cookie-based: a signed `token` JWT is set on login or signup and must be present for all protected routes. Roles available in the system are `guest` (job seeker), `recruiter`, and `admin`.
+The Users API handles the complete lifecycle of a Yeti Jobs account — from signing up and verifying your email to managing your profile, uploading a resume for ATS scoring, adding education records, tracking skills, and following companies. Authentication is cookie-based: a signed `token` JWT is set on login or signup and must be present for all protected routes. The JWT is signed with the `JSON_SECRET_KEY` environment variable and stored in the `token` cookie. Roles available in the system are `guest` (job seeker), `recruiter`, and `admin`.
 
 ---
 
@@ -28,12 +28,12 @@ Creates a new user account and sends a 6-digit verification code to the supplied
   Valid email address. The domain must have resolvable MX records.
 </ParamField>
 
-<ParamField body="password" type="string" required>
-  Password matching the platform's complexity regex (uppercase, lowercase, digit, special character).
+<ParamField body="education" type="string" required>
+  Highest education level. One of: `Basic`, `Matrix`, `High School`, `Undergraduation`, `Postgraduation`.
 </ParamField>
 
-<ParamField body="role" type="string">
-  Optional. `guest` (default) or `recruiter`.
+<ParamField body="password" type="string" required>
+  Password matching the platform's complexity regex (uppercase, lowercase, digit, special character, 8–20 chars).
 </ParamField>
 
 ```bash
@@ -43,6 +43,7 @@ curl -s -X POST https://yeti-jobs.onrender.com/api/v1/users/signup \
     "fname": "Jane",
     "lname": "Doe",
     "email": "jane.doe@example.com",
+    "education": "Undergraduation",
     "password": "Secret@123"
   }'
 ```
@@ -336,7 +337,7 @@ Replaces the user's profile with the supplied values. All updatable fields must 
 </ParamField>
 
 <ParamField body="number" type="string">
-  Phone number in international format, 10–15 digits.
+  Phone number in international format, e.g. `+14155552671`. 10–15 digits.
 </ParamField>
 
 ```bash

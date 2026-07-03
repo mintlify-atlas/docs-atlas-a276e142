@@ -146,7 +146,7 @@ Validation schemas are applied on these endpoints:
 
 Validation failures return `422 Unprocessable Entity` with the first Zod error message, never a raw stack trace. This gives Yeti Jobs a three-layer validation model:
 
-```
+```text
 Client-side validation
         ↓
 Server-side Zod schema (422 on failure)
